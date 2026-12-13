@@ -47,15 +47,17 @@ final class PMDStudioUITests: XCTestCase {
         shot(app, "01 Dokumentvælger")
 
         XCTAssertTrue(createDocument(app), "Fandt ingen knap til at oprette et dokument")
-        let editorUp = byID(app, "btn-new").waitForExistence(timeout: 40)
-            || element(app, ["Ny", "Nyt dokument fra en skabelon"]).waitForExistence(timeout: 5)
-        XCTAssertTrue(editorUp, "Editoren kom ikke frem")
+        // A new file opens the template chooser. It is a modal dialog, so the
+        // rest of the page is hidden from accessibility until it closes; wait
+        // for a template rather than for the toolbar.
+        let letter = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Brev'")).firstMatch
+        XCTAssertTrue(letter.waitForExistence(timeout: 45), "Skabelonvælgeren kom ikke frem")
         sleep(4)
         shot(app, "02 Nyt dokument med skabeloner")
 
-        let letter = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Brev'")).firstMatch
-        XCTAssertTrue(letter.waitForExistence(timeout: 20), "Skabelonen Brev blev ikke vist")
         if letter.exists { letter.tap() }
+        XCTAssertTrue(byID(app, "btn-new").waitForExistence(timeout: 20)
+            || element(app, ["Ny", "Nyt dokument fra en skabelon"]).waitForExistence(timeout: 5), "Editoren kom ikke frem")
         sleep(4)
         shot(app, "03 Brev i editoren")
 

@@ -61,6 +61,10 @@ if [ -f "$pdf" ] && head -c 4 "$pdf" | grep -q "%PDF"; then res pdf true; cp "$p
 ls "$HOME/Documents" > "$out/documents.txt"
 cp "$doc" "$out/faktura-efter-gem.pmd"
 
+# The template chooser is a modal dialog with a blurred backdrop; photograph
+# it too, to see whether this machine draws such dialogs.
+if command -v cliclick >/dev/null; then cliclick c:35,80; sleep 4; shot 06-skabeloner; osascript -e 'tell application "System Events" to key code 53'; sleep 2; shot 07-efter-esc; fi
+
 if kill -0 $pid 2>/dev/null; then res still_running true; else res still_running false; fi
 kill $pid 2>/dev/null || true
 ( IFS=,; echo "{ ${json[*]} }" ) | tee "$out/results.json"

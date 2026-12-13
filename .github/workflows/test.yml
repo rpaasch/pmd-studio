@@ -155,6 +155,9 @@ jobs:
             osascript -e 'tell application "PMD Studio" to activate' -e 'delay 1' -e 'tell application "System Events" to keystroke "n" using command down'
             sleep 12; screencapture -x "../result/$2-02-nyt-dokument-12s.png"
             sleep 20; screencapture -x "../result/$2-03-nyt-dokument-32s.png"
+            # Close the template chooser (a modal dialog) and look again.
+            osascript -e 'tell application "System Events" to key code 53'; sleep 4
+            screencapture -x "../result/$2-04-efter-esc.png"
             osascript -e 'tell application "PMD Studio" to quit' || true; sleep 3; pkill -x "PMD Studio" || true
           }
           run "dd/Build/Products/Debug/PMD Studio.app" med-sandkasse
