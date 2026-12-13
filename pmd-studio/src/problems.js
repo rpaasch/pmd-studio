@@ -38,7 +38,7 @@ const DA = {
   "unsupported-version": "Filen er lavet til en nyere version af PMD.",
   "unsupported-layout": "Filens gemte opsætning er lavet med en nyere version.",
   "bad-layout": "Filens gemte opsætning er beskadiget.",
-  "bad-style": "Der er en fejl i stilen (fanen Stil).",
+  "bad-style": "Der er en fejl i stilen (Tilpas › Rediger CSS).",
 };
 
 function explain(p) {

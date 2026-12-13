@@ -60,7 +60,7 @@ input.pmdv-field[type=radio]:checked::after { content:""; width:56%; height:56%;
     const title = el("div", "pmdv-title", bar);
     const status = el("div", "pmdv-status", bar);
     const zoomOut = el("button", "", bar); zoomOut.textContent = "−"; zoomOut.title = "Zoom ud";
-    const zoomFit = el("button", "", bar); zoomFit.textContent = "Tilpas"; zoomFit.title = "Tilpas bredde";
+    const zoomFit = el("button", "", bar); zoomFit.textContent = "Bredde"; zoomFit.title = "Tilpas bredde";
     const zoomIn = el("button", "", bar); zoomIn.textContent = "+"; zoomIn.title = "Zoom ind";
     const pdfBtn = el("button", "", bar); pdfBtn.textContent = "PDF"; pdfBtn.title = "Gem som PDF";
     if (opts.hideToolbar) bar.style.display = "none";
@@ -152,6 +152,7 @@ input.pmdv-field[type=radio]:checked::after { content:""; width:56%; height:56%;
 
       for (let i = 0; i < info.pages; i++) {
         const page = el("div", "pmdv-page", pagesEl);
+        page.dataset.index = i;
         page.innerHTML = pmd.page(i);
         page.setAttribute("role", "region");
         page.setAttribute("aria-label", "Side " + (info.labels[i] || i + 1) + " af " + info.pages);

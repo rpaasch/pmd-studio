@@ -1,4 +1,4 @@
-// The "Udseende" tab: page, type, colours, page numbers and headers, set with
+// The look settings of the Tilpas panel: page, type, colours, page numbers and headers, set with
 // menus. The settings are kept as JSON in a comment at the top of a block of
 // CSS that the tab writes at the end of the style section, so a file opened
 // again shows the same choices, and CSS written by hand above it is kept.
@@ -117,7 +117,7 @@ function css(st, meta = []) {
 
 function block(st, meta) {
   const json = JSON.stringify(st).replace(/\*\//g, "* /");
-  return `${START}${json} — styres fra fanen Udseende */\n${css(st, meta)}\n${END}`;
+  return `${START}${json} — styres fra menuen Tilpas */\n${css(st, meta)}\n${END}`;
 }
 
 /** The style with the managed block put in (or replaced) at the end. */

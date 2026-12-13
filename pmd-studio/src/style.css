@@ -357,22 +357,116 @@ dialog.modal:has(.tpl) { max-width: min(980px, 94vw); }
             -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
 body.drop .dropzone { display: grid; }
 
+/* ---------------------------------------------------------------- views */
+body[data-view=md] main, body[data-view=pages] main { grid-template-columns: minmax(0, 1fr); }
+body[data-view=md] .right { display: none; }
+body[data-view=pages] .left { display: none; }
+.tabs [data-tab=style] { display: none; }
+body[data-tab=style] .tabs [data-tab=style] { display: block; }
+
+/* ---------------------------------------------------------------- the Tilpas panel */
+.custom {
+  position: fixed; z-index: 40; width: min(520px, calc(100vw - 16px)); max-height: calc(100vh - 76px);
+  display: flex; flex-direction: column; border-radius: 12px; overflow: hidden;
+  background: var(--menu); -webkit-backdrop-filter: saturate(180%) blur(28px); backdrop-filter: saturate(180%) blur(28px);
+  box-shadow: 0 0 0 .5px var(--menu-ring), 0 18px 48px rgba(0,0,0,.24), 0 2px 6px rgba(0,0,0,.08);
+  animation: menu-in .14s ease-out;
+}
+.custom[hidden] { display: none; }
+.chead { display: flex; align-items: center; gap: 10px; padding: 10px 12px; box-shadow: 0 .5px 0 var(--sep); }
+.chead .views { flex: 1; display: flex; }
+.views button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 28px; font-size: 12.5px; }
+.vic svg, .pic svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.vic svg { width: 18px; height: 18px; }
+.cdone { flex: none; }
+.cbody { display: grid; grid-template-columns: 120px 1fr; gap: 16px; padding: 12px 14px 16px; overflow: auto; min-height: 0; }
+.cpreview { position: sticky; top: 0; align-self: start; }
+.cthumb { width: 100%; aspect-ratio: 210 / 297; background: #fff; border-radius: 2px; overflow: hidden; box-shadow: 0 0 0 .5px rgba(0,0,0,.14), 0 3px 10px rgba(0,0,0,.14); }
+.cthumb svg { width: 100%; height: 100%; display: block; }
+.csettings { min-width: 0; }
+.csettings h3 { margin: 14px 0 6px; font-size: 11.5px; font-weight: 600; color: var(--fg2); text-transform: uppercase; letter-spacing: .04em; }
+.csettings h3:first-child, .cnote + h3 { margin-top: 0; }
+.cnote { margin: 0 0 10px; color: var(--fg2); font-size: 12px; }
+.crow { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 10px; padding: 3px 0; }
+.clabel { color: var(--fg); font-size: 12.5px; }
+.cval { min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 54px; min-height: 0;
+  padding: 5px 7px 4px; border-radius: 8px; background: var(--ctl); box-shadow: 0 0 0 .5px var(--ctl-ring), var(--ctl-shadow);
+  color: var(--fg); font-size: 11px; line-height: 1.2; white-space: nowrap;
+}
+.chip:hover { background: color-mix(in srgb, var(--ctl) 90%, var(--accent)); }
+.chip.on { box-shadow: 0 0 0 2px var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--ctl)); }
+.chip .pic svg { width: 26px; height: 26px; }
+.chip .paper { fill: #fff; stroke: var(--fg3); }
+.chip .area { fill: color-mix(in srgb, var(--accent) 18%, transparent); stroke: none; }
+.chip .mark { fill: var(--accent); stroke: var(--accent); }
+.chips.small .chip { min-width: 46px; }
+.chips.text .chip { min-height: 30px; font-size: 12px; padding: 4px 10px; font-variant-numeric: tabular-nums; }
+.chips.big .chip { min-width: 74px; padding: 6px 10px; }
+.chip .aa { font-size: 22px; font-weight: 400; line-height: 1.15; color: var(--fg); }
+.chip.on .aa { color: var(--accent); }
+.crange { display: flex; align-items: center; gap: 10px; }
+.crange input { flex: 1; min-width: 0; }
+.crange output { width: 54px; text-align: end; font-variant-numeric: tabular-nums; color: var(--fg2); font-size: 12px; }
+.cswitch { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px 102px; font-size: 12.5px; }
+.ctext { width: 100%; }
+.cfoot { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.csettings .swatches { margin: 2px 0 4px; }
+
+/* ---------------------------------------------------------------- editing on the pages */
+#pages .pmdv-page { cursor: text; }
+.pe-box { position: absolute; z-index: 6; display: flex; flex-direction: column; }
+.pe-bar {
+  position: absolute; bottom: 100%; left: 0; right: 0; margin-bottom: 4px; display: flex; gap: 4px; align-items: center; padding: 4px;
+  border-radius: 9px; background: var(--menu); -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px);
+  box-shadow: 0 0 0 .5px var(--menu-ring), 0 6px 18px rgba(0,0,0,.18); font: 12px var(--font); color: var(--fg);
+}
+.pe-btn { min-width: 30px; min-height: 26px; padding: 2px 8px; font-size: 12.5px; }
+.pe-btn.pe-md { font-size: 11.5px; }
+.pe-ic svg { width: 16px; height: 16px; display: block; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.pe-sp { flex: 1; }
+.pe-text, .pe-raw {
+  background: #fff; color: #111; border-radius: 4px; outline: none; margin: 0;
+  box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent), 0 6px 20px rgba(0,0,0,.12);
+}
+.pe-text { padding: 4px 8px; min-height: 1.5em; white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--accent); }
+.pe-text.heading { font-weight: 700; }
+.pe-text a { color: #1f4e79; }
+.pe-text code { font: .9em var(--mono); background: #f2f2f0; padding: 0 2px; border-radius: 2px; }
+.pe-text:empty::before { content: "Skriv her …"; color: #999; }
+.pe-raw { width: 100%; padding: 6px 8px; font: 12.5px/1.45 var(--mono); resize: none; overflow: hidden; border: 0; }
+
 /* ---------------------------------------------------------------- narrow screens */
 @media (max-width: 820px) {
   .top { grid-template-columns: auto 1fr auto; gap: 4px; padding: 0 6px; height: 48px; padding-top: env(safe-area-inset-top); }
   .tb { min-width: 36px; height: 36px; padding: 0 6px; }
   .tb .tl { display: none; }
   .tb .ic { width: 21px; height: 21px; }
-  .tb.mobile-only { display: inline-flex; }
   .credit { display: none; }
   .docname { max-width: 100%; }
   main { grid-template-columns: minmax(0, 1fr); }
   .tabbar { padding: 6px; justify-content: flex-start; overflow-x: auto; }
   .panel .row { grid-template-columns: 1fr; gap: 6px; }
-  body.show-preview .left { display: none; }
-  body:not(.show-preview) .right { display: none; }
+  body[data-view=both] main { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  body[data-view=both] .left { box-shadow: 0 .5px 0 var(--sep); }
   .status { padding-bottom: env(safe-area-inset-bottom); }
 }
+@media (max-width: 820px) {
+  .custom { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: 100%; max-height: 64vh; border-radius: 16px 16px 0 0;
+            padding-bottom: env(safe-area-inset-bottom); animation: sheet-up .24s cubic-bezier(.2,.9,.25,1); }
+  .cbody { grid-template-columns: 1fr; gap: 12px; }
+  .cpreview { display: none; }
+  body[data-view=md] .cpreview { display: block; position: static; width: 96px; margin: 0 auto; }
+  .pe-btn { min-width: 26px; padding: 2px 6px; font-size: 12px; }
+  .pe-bar { gap: 3px; padding: 3px; }
+  .pe-cancel { display: none; }
+  .crow { grid-template-columns: 1fr; gap: 4px; padding: 5px 0; }
+  .cswitch { margin-left: 0; }
+  .views button span { font-size: 12px; }
+}
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } }
 @media (max-width: 420px) { .tools-left .tb:nth-child(2) { display: none; } }
 
 /* Unfolded iPhone Duo (about 626 pt wide), iPad in Split View and narrow

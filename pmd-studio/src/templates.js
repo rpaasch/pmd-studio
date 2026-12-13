@@ -1,5 +1,5 @@
 // Templates for "Ny". Each is a body in PMD syntax, metadata, a little CSS of
-// its own and settings for the Udseende tab.
+// its own and settings for the Tilpas panel.
 
 const { DEFAULTS } = require("./appearance");
 

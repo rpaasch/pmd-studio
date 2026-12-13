@@ -24,6 +24,7 @@ const FONTS = Fonts.FONTS;
 const { Hyphenator, hyphenateFile, SHY } = require("../../pmd-tools/src/hyphenate");
 const { collect } = require("../../pmd-tools/src/collect");
 const Look = require("./appearance");
+const PE = require("./page-edit");
 const { templates } = require("./templates");
 const TOC = require("./toc");
 const Problems = require("./problems");
@@ -319,6 +320,8 @@ function changed() {
 }
 
 function render() {
+  // Not while a paragraph is open for editing on a page: after it.
+  if (peBox) { refresh(); return; }
   const t0 = performance.now();
   pruneFonts();
   const added = fixFonts();
@@ -334,6 +337,8 @@ function render() {
       $("#formbar").hidden = !fields.length;
     } catch { fieldLabels = new Map(); }
     view.update(text);
+    peUnits = null;
+    peRendered = { text, info, toc: S.tocMap };
     $("#preview").classList.remove("stale");
   } else {
     $("#preview").classList.add("stale");
@@ -464,7 +469,6 @@ function tab(name) {
   if (name === "source") setEditor(sourceEd, foldAssets(assemble()));
   if (name === "files") renderFiles();
   if (name === "info") renderInfo();
-  if (name === "look") renderLook();
   if (name === "check") renderCheck();
   if (name === "form") renderForm();
   document.body.dataset.tab = name;
@@ -566,57 +570,381 @@ function setLook(patch) {
   quiet = true; setEditor(styleEd, S.style); quiet = false;
   changed();
 }
-function renderLook() {
-  const box = $("#tab-look");
+// The document's fonts, for the samples in the Tilpas panel and the editor on the pages.
+function uiFonts() {
+  if (!("FontFace" in window)) return;
+  for (const [fam, file] of [["PMD Serif", "NotoSerif"], ["PMD Sans", "NotoSans"]]) {
+    for (const [style, weight, suffix] of [["normal", 400, "Regular"], ["normal", 700, "Bold"], ["italic", 400, "Italic"], ["italic", 700, "BoldItalic"]]) {
+      const bytes = fontBytes[`${file}-${suffix}-LGC.ttf`] || fontBytes[`${file}-${suffix}.ttf`];
+      if (!bytes) continue;
+      try { const f = new FontFace(fam, bytes, { style, weight: String(weight) }); document.fonts.add(f); f.load().catch(() => {}); } catch {}
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the Tilpas panel
+// View (Markdown, both, pages) and the look of the document, with choices
+// drawn as what they do, a live miniature of the first page, and the
+// document itself laid out again on every change.
+const VIEWS = [
+  ["md", "Markdown", '<path d="M4 6.5h16v11H4z"/><path d="M7 14.5v-5l2.5 3 2.5-3v5M15.5 9.5v5M13.5 12.5l2 2 2-2"/>'],
+  ["both", "Begge", '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M12 5v14M6 9h3.5M6 12h3.5M14.5 9h3.5M14.5 12h3.5"/>'],
+  ["pages", "Sider", '<rect x="6" y="3.5" width="12" height="17" rx="1.5"/><path d="M9 8h6M9 11h6M9 14h4"/>'],
+];
+const narrow = () => matchMedia("(max-width: 820px)").matches;
+function setView(v, remember = true) {
+  if (!VIEWS.some(([k]) => k === v)) v = narrow() ? "pages" : "both";
+  document.body.dataset.view = v;
+  if (remember) try { localStorage.setItem("pmd.view", v); } catch {}
+  for (const b of document.querySelectorAll("[data-view-choice]")) {
+    b.classList.toggle("on", b.dataset.viewChoice === v);
+    b.setAttribute("aria-pressed", String(b.dataset.viewChoice === v));
+  }
+  peClose(true);
+}
+function initialView() {
+  let v = null;
+  try { v = localStorage.getItem("pmd.view"); } catch {}
+  setView(v, false);
+}
+
+const svgIcon = (inner, cls = "pic") => { const s = h("span", { class: cls, "aria-hidden": "true" }); s.innerHTML = `<svg viewBox="0 0 24 24">${inner}</svg>`; return s; };
+// A page drawn small, with something on it.
+const pageIcon = (inner, w = 14, hgt = 19) => svgIcon(`<rect x="${12 - w / 2}" y="${12 - hgt / 2}" width="${w}" height="${hgt}" rx="1.2" class="paper"/>${inner}`);
+const lines = (x0, x1, ys, extra = "") => ys.map((y) => `<path d="M${x0} ${y}H${x1}" ${extra}/>`).join("");
+
+let thumbTimer;
+function updateThumb() {
+  clearTimeout(thumbTimer);
+  thumbTimer = setTimeout(() => {
+    const box = $("#custom .cthumb");
+    if (!box || $("#custom").hidden) return;
+    try {
+      const info = pmdThumb.open(assemble({ hyphenate: false }));
+      if (info.valid) { box.innerHTML = pmdThumb.page(0); box.style.aspectRatio = info.width + " / " + info.height; }
+    } catch (e) { console.warn(e); }
+  }, 120);
+}
+
+function renderCustom() {
+  const box = $("#custom");
+  const keep = box.querySelector(".cbody") ? box.querySelector(".cbody").scrollTop : 0;
   box.innerHTML = "";
   const st = lookSettings();
   const managed = !!Look.parse(S.style);
-  const sel = (key, label, options) => h("label", { class: "row" }, h("span", {}, label),
-    h("select", { onchange: (e) => setLook({ [key]: e.target.value }) },
-      options.map(([v, t]) => h("option", { value: v, selected: String(st[key]) === String(v) }, t))));
-  const num = (key, label, min, max, step, unit) => h("label", { class: "row" }, h("span", {}, label),
-    h("div", { class: "range" },
-      h("input", { type: "range", min, max, step, value: st[key], oninput: (e) => { e.target.nextSibling.textContent = e.target.value + unit; }, onchange: (e) => setLook({ [key]: Number(e.target.value) }) }),
-      h("output", {}, st[key] + unit)));
-  const chk = (key, label) => h("label", { class: "check" },
-    h("input", { type: "checkbox", checked: !!st[key], onchange: (e) => setLook({ [key]: e.target.checked }) }), " " + label);
-  const swatches = ["#1d1d1f", "#2e6e5a", "#1f4e79", "#7a3e9d", "#a33b2f", "#b36b00"];
+  const set = (patch) => { setLook(patch); renderCustom(); };
+  // A row of choices, each drawn as what it does.
+  const chips = (key, options, cls = "") => h("div", { class: "chips " + cls, role: "group" },
+    options.map(([v, label, icon, extra]) => h("button", {
+      type: "button", class: "chip" + (String(st[key]) === String(v) ? " on" : ""), "aria-pressed": String(String(st[key]) === String(v)),
+      title: (extra && extra.title) || label, style: extra && extra.style, onclick: () => set({ [key]: v }),
+    }, icon || null, h("span", {}, label))));
+  const row = (label, ...kids) => h("div", { class: "crow" }, h("div", { class: "clabel" }, label), h("div", { class: "cval" }, ...kids));
+  const range = (key, min, max, step, fmt) => h("div", { class: "crange" },
+    h("input", { type: "range", min, max, step, value: st[key], "aria-label": key,
+      oninput: (e) => { e.target.nextSibling.textContent = fmt(Number(e.target.value)); setLookLive({ [key]: Number(e.target.value) }); },
+      onchange: (e) => set({ [key]: Number(e.target.value) }) }),
+    h("output", {}, fmt(Number(st[key]))));
+  const sw = ["#1d1d1f", "#2e6e5a", "#1f4e79", "#7a3e9d", "#a33b2f", "#b36b00"];
+  const fam = (f) => (f === "sans" ? "PMD Sans" : "PMD Serif");
+  const sizes = { A4: [14, 19.8], A5: [11, 15.5], letter: [14.5, 18.7], legal: [12, 20] };
+  const dot = { "bottom-center": [12, 19.5], "bottom-right": [16, 19.5], "bottom-left": [8, 19.5], "top-right": [16, 4.5] };
 
-  if (!managed) box.append(h("p", { class: "hint banner" }, "Dokumentet styres af sin egen CSS (fanen Stil). Ændrer du noget her, lægges menuernes valg sidst i stilen, så de vinder."));
   box.append(
-    h("h2", {}, "Side"),
-    sel("size", "Papir", [["A4", "A4"], ["A5", "A5"], ["letter", "US Letter"], ["legal", "US Legal"]]),
-    h("label", { class: "check" }, h("input", { type: "checkbox", checked: st.landscape, onchange: (e) => setLook({ landscape: e.target.checked }) }), " Liggende"),
-    sel("margin", "Margener", [[15, "Smalle (15 mm)"], [20, "Mellem (20 mm)"], [25, "Normale (25 mm)"], [30, "Brede (30 mm)"], [35, "Meget brede (35 mm)"]]),
+    h("div", { class: "chead" },
+      h("div", { class: "seg views", role: "group", "aria-label": "Visning" },
+        VIEWS.map(([k, label, icon]) => h("button", { type: "button", id: "view-" + k, "data-view-choice": k, class: document.body.dataset.view === k ? "on" : "", "aria-pressed": String(document.body.dataset.view === k), onclick: () => setView(k) },
+          svgIcon(icon, "vic"), h("span", {}, label)))),
+      h("button", { type: "button", id: "custom-done", class: "cdone primary", onclick: () => closeCustom() }, "Færdig")),
+    h("div", { class: "cbody" },
+      h("div", { class: "cpreview" }, h("div", { class: "cthumb", "aria-label": "Første side, som den ser ud nu", role: "img" })),
+      h("div", { class: "csettings" },
+        managed ? null : h("p", { class: "cnote" }, "Dokumentet har sin egen CSS. Dine valg lægges ovenpå."),
+        h("h3", {}, "Side"),
+        row("Papir", chips("size", Object.entries(sizes).map(([k, [w, hh]]) => [k, k === "letter" ? "Letter" : k === "legal" ? "Legal" : k, pageIcon("", w, hh)]))),
+        row("Retning", h("div", { class: "chips" },
+          [[false, "Stående", pageIcon(lines(8, 16, [8, 11, 14]))], [true, "Liggende", svgIcon(`<rect x="2.5" y="6" width="19" height="13" rx="1.2" class="paper"/>${lines(6, 18, [10, 13, 16])}`)]].map(([v, label, icon]) =>
+            h("button", { type: "button", class: "chip" + (st.landscape === v ? " on" : ""), "aria-pressed": String(st.landscape === v), onclick: () => set({ landscape: v }) }, icon, h("span", {}, label))))),
+        row("Margener", chips("margin", [15, 20, 25, 30, 35].map((m) => {
+          const i = 1 + (m - 15) / 5 * 0.9;
+          return [m, m + " mm", pageIcon(`<rect x="${5 + i}" y="${2.1 + i}" width="${14 - 2 * i}" height="${19.8 - 2 * i}" class="area"/>`)];
+        }), "small")),
+        h("h3", {}, "Skrift"),
+        row("Brødtekst", chips("bodyFont", [["serif", "Med fødder", h("b", { class: "aa", style: `font-family:"${fam("serif")}"` }, "Aa")], ["sans", "Uden fødder", h("b", { class: "aa", style: `font-family:"${fam("sans")}"` }, "Aa")]], "big")),
+        row("Overskrifter", chips("headingFont", [["same", "Som teksten", h("b", { class: "aa", style: `font-family:"${fam(st.bodyFont)}"` }, "Aa")], ["serif", "Med fødder", h("b", { class: "aa", style: `font-family:"${fam("serif")}"` }, "Aa")], ["sans", "Uden fødder", h("b", { class: "aa", style: `font-family:"${fam("sans")}"` }, "Aa")]], "big")),
+        row("Størrelse", range("fontSize", 8, 14, 0.5, (v) => String(v).replace(".", ",") + " pt")),
+        row("Linjeafstand", range("lineHeight", 1.1, 2, 0.05, (v) => v.toFixed(2).replace(".", ","))),
+        row("Justering", chips("align", [["start", "Venstre", svgIcon(lines(5, 19, [7, 13]) + lines(5, 15, [10, 16]))], ["justify", "Lige margener", svgIcon(lines(5, 19, [7, 10, 13]) + lines(5, 13, [16]))]])),
+        row("Afsnit", chips("paragraphs", [["space", "Luft imellem", svgIcon(lines(5, 19, [5.5, 8.5]) + lines(5, 19, [14.5, 17.5]))], ["indent", "Indrykning", svgIcon(lines(9, 19, [6]) + lines(5, 19, [9, 12]) + lines(9, 19, [15]) + lines(5, 19, [18]))]])),
+        h("h3", {}, "Farve på overskrifter og links"),
+        h("div", { class: "swatches" },
+          sw.map((c) => h("button", { type: "button", class: "swatch" + (st.accent === c ? " on" : ""), style: `background:${c}`, title: c, "aria-label": "Farve " + c, "aria-pressed": String(st.accent === c), onclick: () => set({ accent: c }) })),
+          h("input", { type: "color", "aria-label": "Vælg en anden farve", value: st.accent, onchange: (e) => set({ accent: e.target.value }) })),
+        h("h3", {}, "Sidetal, sidehoved og sidefod"),
+        row("Sidetal", chips("pageNumbers", [["none", "Ingen", pageIcon("")], ...Object.entries(dot).map(([k, [x, y]]) =>
+          [k, { "bottom-center": "Nederst", "bottom-right": "Nederst højre", "bottom-left": "Nederst venstre", "top-right": "Øverst højre" }[k], pageIcon(`<circle cx="${x}" cy="${y}" r="1.5" class="mark"/>`)])], "small")),
+        st.pageNumbers === "none" ? null : row("Format", chips("pageFormat", [["n", "1"], ["side-n", "Side 1"], ["n-af-m", "1 / 5"], ["side-n-af-m", "Side 1 af 5"]], "text")),
+        row("Sidehoved", chips("header", [["none", "Intet", pageIcon("")], ["title", "Titel", pageIcon(lines(7.5, 13, [4.5], 'class="mark"'))], ["title-date", "Titel og dato", pageIcon(lines(7.5, 12, [4.5], 'class="mark"') + lines(14, 16.5, [4.5], 'class="mark"'))]], "small")),
+        h("label", { class: "cswitch" }, h("input", { type: "checkbox", checked: !!st.firstPage, onchange: (e) => set({ firstPage: e.target.checked }) }), h("span", {}, "Også på første side")),
+        row("Sidefod", h("input", { class: "ctext", value: st.footerText || "", placeholder: "Fx skolens navn", onchange: (e) => set({ footerText: e.target.value.replace(/["\\]/g, "") }) })),
+        h("h3", {}, "Tabeller"),
+        row("Streger", chips("tables", [["lines", "Linjer", svgIcon(`<path d="M3.5 7h17M3.5 11.5h17M3.5 16h17" />`)], ["grid", "Gitter", svgIcon(`<rect x="3.5" y="5" width="17" height="14"/><path d="M3.5 9.7h17M3.5 14.3h17M9.2 5v14M14.8 5v14"/>`)], ["plain", "Ingen", svgIcon(`<path d="M5 7.5h3M10.5 7.5h3M16 7.5h3M5 12h3M10.5 12h3M16 12h3M5 16.5h3M10.5 16.5h3M16 16.5h3"/>`)]])),
+        row("Tal", chips("numbers", [["da", "1.234,50"], ["en", "1234.50"]], "text")),
+        h("div", { class: "cfoot" },
+          h("button", { type: "button", onclick: () => { closeCustom(); if (document.body.dataset.view === "pages") setView(narrow() ? "md" : "both"); tab("style"); } }, "Rediger CSS…"),
+          managed ? h("button", { type: "button", onclick: () => { S.style = Look.strip(S.style); pruneFonts(); quiet = true; setEditor(styleEd, S.style); quiet = false; changed(); renderCustom(); } }, "Fjern valgene") : null))));
+  box.querySelector(".cbody").scrollTop = keep;
+  updateThumb();
+}
+// While a slider moves: the miniature follows at once, the pages a moment later.
+const setLookLive = debounce((patch) => setLook(patch), 90);
 
-    h("h2", {}, "Skrift"),
-    sel("bodyFont", "Brødtekst", [["serif", "Noto Serif (med fødder)"], ["sans", "Noto Sans (uden fødder)"]]),
-    sel("headingFont", "Overskrifter", [["same", "Som brødteksten"], ["serif", "Noto Serif"], ["sans", "Noto Sans"]]),
-    num("fontSize", "Størrelse", 8, 14, 0.5, " pt"),
-    num("lineHeight", "Linjeafstand", 1.1, 2, 0.05, ""),
-    sel("align", "Justering", [["start", "Venstrestillet"], ["justify", "Lige margener (justeret)"]]),
-    sel("paragraphs", "Afsnit", [["space", "Luft mellem afsnit"], ["indent", "Indrykket første linje"]]),
+function openCustom() {
+  peClose(true);
+  const box = $("#custom"), btn = $("#btn-custom");
+  renderCustom();
+  box.hidden = false;
+  btn.classList.add("open"); btn.setAttribute("aria-expanded", "true");
+  placeCustom();
+  addEventListener("pointerdown", outsideCustom, true);
+  box.querySelector(".views .on, .views button").focus({ preventScroll: true });
+}
+function placeCustom() {
+  const box = $("#custom"), btn = $("#btn-custom");
+  if (box.hidden) return;
+  if (narrow()) { box.style.left = box.style.top = ""; return; }
+  const r = btn.getBoundingClientRect(), w = box.offsetWidth;
+  box.style.top = Math.round(r.bottom + 6) + "px";
+  box.style.left = Math.round(Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))) + "px";
+}
+function closeCustom() {
+  const box = $("#custom"), btn = $("#btn-custom");
+  if (box.hidden) return;
+  box.hidden = true;
+  btn.classList.remove("open"); btn.setAttribute("aria-expanded", "false");
+  removeEventListener("pointerdown", outsideCustom, true);
+}
+function outsideCustom(e) {
+  const box = $("#custom");
+  // The pages stay usable beside the panel on a wide screen: look while choosing.
+  if (box.contains(e.target) || $("#btn-custom").contains(e.target)) return;
+  if (!narrow() && e.target.closest("#preview")) return;
+  closeCustom();
+}
 
-    h("h2", {}, "Farve"),
-    h("div", { class: "row" }, h("span", {}, "Overskrifter og links"),
-      h("div", { class: "swatches" },
-        swatches.map((c) => h("button", { class: "swatch" + (st.accent === c ? " on" : ""), style: `background:${c}`, title: c, "aria-label": "Farve " + c, "aria-pressed": String(st.accent === c), onclick: () => { setLook({ accent: c }); renderLook(); } })),
-        h("input", { type: "color", "aria-label": "Vælg en anden farve", value: st.accent, onchange: (e) => { setLook({ accent: e.target.value }); renderLook(); } }))),
+// ---------------------------------------------------------------- editing on the pages
+// A click on a page opens a small editor over that paragraph, heading or
+// list item: rich text for plain text with bold, italic, code and links;
+// the Markdown itself for tables, fields and the like.
+let peUnits = null, peRendered = null, peBox = null;
+function peMap() {
+  if (peUnits) return peUnits;
+  if (!peRendered) return null;
+  const { text, info, toc } = peRendered;
+  const all = text.split("\n");
+  const bh = all.indexOf("%PMD:body");
+  let end = all.findIndex((l, i) => i > bh && /^%PMD:/.test(l));
+  const body = all.slice(bh + 1, end < 0 ? all.length : end);
+  const list = PE.locate(PE.units(pmdView.json().body), body, bh + 2);
+  const pages = [];
+  for (let i = 0; i < info.pages; i++) pages.push(pmdView.text(i));
+  const look = Look.parse(S.style);
+  const m = look ? Number(look.margin) : Number((S.style.match(/@page[^}]*?margin:\s*([\d.]+)mm/) || [])[1]);
+  PE.place(list, pages, { width: info.width, height: info.height, margin: (m || 20) * 72 / 25.4 });
+  // From the body as laid out to the body in the editor: the table of
+  // contents is filled in only for the pages.
+  let tocEnd = -1;
+  if (toc && toc.at >= 0) { tocEnd = toc.at + 1; while (tocEnd < body.length && !/^:{3,}\s*$/.test(body[tocEnd])) tocEnd++; }
+  const map = (i) => (toc && toc.at >= 0 && i > toc.at ? (i <= tocEnd ? null : i - toc.added) : i);
+  for (const u of list) { u.bs = map(u.s); u.be = map(u.e); if (u.bs === null || u.be === null) u.locked = true; }
+  return (peUnits = list.filter((u) => !u.locked));
+}
 
-    h("h2", {}, "Sidetal, sidehoved og sidefod"),
-    sel("pageNumbers", "Sidetal", [["none", "Ingen"], ["bottom-center", "Nederst i midten"], ["bottom-right", "Nederst til højre"], ["bottom-left", "Nederst til venstre"], ["top-right", "Øverst til højre"]]),
-    sel("pageFormat", "Format", [["n", "1"], ["side-n", "Side 1"], ["n-af-m", "1 / 5"], ["side-n-af-m", "Side 1 af 5"]]),
-    chk("firstPage", "Vis sidetal og sidehoved på første side"),
-    sel("header", "Sidehoved", [["none", "Intet"], ["title", "Dokumentets titel"], ["title-date", "Titel og dato"]]),
-    h("label", { class: "row" }, h("span", {}, "Tekst i sidefod"),
-      h("input", { value: st.footerText || "", placeholder: "Fx skolens eller firmaets navn", onchange: (e) => setLook({ footerText: e.target.value.replace(/["\\]/g, "") }) })),
+function peFamily() {
+  const look = lookSettings();
+  return look.bodyFont === "sans" ? '"PMD Sans", system-ui, sans-serif' : '"PMD Serif", Georgia, serif';
+}
+function peClose(commit) {
+  if (!peBox) return;
+  const b = peBox; peBox = null;
+  if (commit) b.commit(); else b.el.remove();
+}
+function peWrite(fn) {
+  const lines = S.body.split("\n");
+  fn(lines);
+  S.body = lines.join("\n").replace(/\n{3,}/g, "\n\n");
+  quiet = true; setEditor(bodyEd, S.body); quiet = false;
+  changed();
+  clearTimeout(refreshTimer);
+  render();
+}
 
-    h("h2", {}, "Tabeller og tal"),
-    sel("tables", "Tabeller", [["lines", "Vandrette linjer"], ["grid", "Gitter"], ["plain", "Uden linjer"]]),
-    sel("numbers", "Tal i tabeller", [["da", "Dansk: 1.234,50"], ["en", "Engelsk: 1234.50"]]),
-  );
-  if (managed) box.append(h("p", { class: "hint" }, "Valgene skrives som almindelig CSS sidst i fanen Stil, så filen ser ens ud i alle PMD-programmer."),
-    h("button", { onclick: () => { S.style = Look.strip(S.style); pruneFonts(); quiet = true; setEditor(styleEd, S.style); quiet = false; changed(); renderLook(); } }, "Fjern menuernes valg"));
+function peOpen(u, pageEl, opts = {}) {
+  peClose(true);
+  const info = peRendered.info;
+  const s = pageEl.clientWidth / info.width;
+  const pi = Number(pageEl.dataset.index);
+  const b = (u && u.boxes.find((x) => x.page === pi)) || (u && u.boxes[0]) || opts.at;
+  const look = lookSettings();
+  const marginPt = (Number(look.margin) || 20) * 72 / 25.4;
+  const left = Math.max(4, Math.min(b.x0, marginPt) * s - 8);
+  const width = Math.min(pageEl.clientWidth - left - 4, (info.width - marginPt) * s - left + 8);
+  const lines = S.body.split("\n");
+  const raw = opts.raw || (u && u.kind === "raw");
+  const el = h("div", { class: "pe-box" + (raw ? " raw" : ""), style: `left:${left}px;top:${Math.max(2, b.y0 * s - 6)}px;width:${width}px` });
+  const fontPx = (b.size || Number(look.fontSize) || 11) * s;
+  let field, before;
+  if (raw) {
+    const src = u ? lines.slice(u.bs, u.be + 1).join("\n") : "";
+    field = h("textarea", { class: "pe-raw", spellcheck: "false", "aria-label": "Markdown for dette afsnit" });
+    field.value = src;
+    before = src;
+    const fit = () => { field.style.height = "auto"; field.style.height = field.scrollHeight + 2 + "px"; };
+    field.addEventListener("input", fit);
+    requestAnimationFrame(fit);
+  } else {
+    field = h("div", { class: "pe-text" + (u && u.type === "heading" ? " heading" : ""), contenteditable: "true", role: "textbox", "aria-multiline": "false",
+      "aria-label": u ? (u.type === "heading" ? "Overskrift" : "Afsnit") : "Nyt afsnit",
+      style: `font-family:${u && u.type === "heading" && look.headingFont !== "same" ? (look.headingFont === "sans" ? '"PMD Sans", sans-serif' : '"PMD Serif", serif') : peFamily()};font-size:${fontPx}px;line-height:${u && u.type === "heading" ? 1.25 : Number(look.lineHeight) || 1.45}` });
+    field.innerHTML = opts.html != null ? opts.html : u ? PE.toHtml(u.content) : "";
+    before = opts.html != null ? null : field.innerHTML;
+  }
+  const btn = (label, title, fn, cls = "") => h("button", { type: "button", class: "pe-btn " + cls, title, "aria-label": title, onpointerdown: (e) => e.preventDefault(), onclick: fn }, label);
+  const bar = h("div", { class: "pe-bar" },
+    raw ? null : btn(h("b", {}, "B"), "Fed (⌘B)", () => document.execCommand("bold")),
+    raw ? null : btn(h("i", {}, "I"), "Kursiv (⌘I)", () => document.execCommand("italic")),
+    raw ? null : btn(svgIcon('<path d="M10 14l4-4M8.5 11.5l-2 2a3 3 0 0 0 4.2 4.2l2-2M15.5 12.5l2-2a3 3 0 0 0-4.2-4.2l-2 2"/>', "pe-ic"), "Link", async () => {
+      const sel = getSelection();
+      const range = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+      box.busy = true;
+      const url = await ask("Link til (https://…)", "https://");
+      box.busy = false;
+      if (!url || !range) return;
+      sel.removeAllRanges(); sel.addRange(range);
+      if (range.collapsed) document.execCommand("insertHTML", false, `<a href="${url.replace(/"/g, "%22")}">${url.replace(/[<&]/g, "")}</a>`);
+      else document.execCommand("createLink", false, url);
+      field.focus();
+    }),
+    u && !raw ? btn("Markdown", "Vis afsnittet som Markdown", () => { const uu = u; peClose(true); requestAnimationFrame(() => { const m = peMap(); const again = m && m.find((x) => x.bs === uu.bs); peOpen(again || uu, pageEl.isConnected ? pageEl : document.querySelector(`.pmdv-page[data-index="${pi}"]`), { raw: true }); }); }, "pe-md") : null,
+    h("span", { class: "pe-sp" }),
+    btn("Annuller", "Annuller (Esc)", () => peClose(false), "pe-cancel"),
+    btn("Færdig", "Færdig (⌘Enter)", () => peClose(true), "pe-ok primary"));
+  el.append(bar, field);
+
+  const box = {
+    el,
+    commit() {
+      el.remove();
+      if (raw) {
+        if (field.value === before) return;
+        const repl = field.value.replace(/\r/g, "");
+        peWrite((L) => {
+          if (u) L.splice(u.bs, u.be - u.bs + 1, ...(repl.trim() ? repl.split("\n") : []));
+          else if (repl.trim()) L.splice(opts.insertAt ?? L.length, 0, "", ...repl.split("\n"), "");
+        });
+        return;
+      }
+      if (before !== null && field.innerHTML === before) return;
+      const md = PE.clean(PE.toMd(field));
+      peWrite((L) => {
+        if (u) {
+          const pre = PE.prefixOf(L[u.bs]);
+          const suf = u.type === "heading" ? PE.suffixOf(L[u.be]) : "";
+          if (!md) {
+            L.splice(u.bs, u.be - u.bs + 1);
+            if (u.bs > 0 && !(L[u.bs - 1] || "").trim() && !(L[u.bs] || "").trim()) L.splice(u.bs, 1);
+          } else L.splice(u.bs, u.be - u.bs + 1, pre + md + suf);
+        } else if (md) {
+          const at = opts.insertAt ?? L.length;
+          const pre = opts.prefix || "";
+          if (pre) L.splice(at, 0, pre + md);
+          else L.splice(at, 0, ...(at > 0 && (L[at - 1] || "").trim() ? [""] : []), md, ...((L[at] || "").trim() ? [""] : []));
+        }
+      });
+    },
+  };
+  peBox = box;
+  field.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); peClose(false); }
+    else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); peClose(true); }
+    else if (!raw && e.key === "Enter" && !e.shiftKey) {
+      // A new paragraph or list item after this one, with the text after the cursor.
+      e.preventDefault();
+      const sel = getSelection();
+      if (!sel.rangeCount) return;
+      const r = document.createRange();
+      r.setStart(sel.getRangeAt(0).endContainer, sel.getRangeAt(0).endOffset);
+      r.setEnd(field, field.childNodes.length);
+      const tmp = h("div");
+      tmp.append(r.extractContents());
+      const rest = tmp.innerHTML.replace(/<br>$/, "");
+      const linesNow = S.body.split("\n");
+      const pre = u ? PE.prefixOf(linesNow[u.bs]) : "";
+      const listPre = u && u.ctx && u.ctx.list ? PE.nextPrefix(pre) : "";
+      const ob = el.getBoundingClientRect(), pb = pageEl.getBoundingClientRect();
+      const y = (ob.bottom - pb.top) / s;
+      const removedAll = !PE.clean(PE.toMd(field));
+      const startLine = u ? u.bs : null;
+      peClose(true);
+      // The line of this unit after the write: one line, or none if emptied.
+      const at = u ? startLine + (removedAll ? 0 : 1) : S.body.split("\n").length;
+      requestAnimationFrame(() => {
+        const pg = document.querySelector(`.pmdv-page[data-index="${pi}"]`) || pageEl;
+        peOpen(null, pg, { html: rest, insertAt: at, prefix: listPre, at: { page: pi, x0: b.x0, y0: y + 2, x1: b.x1, y1: y + 14, size: u && u.type !== "heading" ? b.size : Number(look.fontSize) || 11 } });
+      });
+    }
+  });
+  el.addEventListener("focusout", () => setTimeout(() => {
+    if (peBox === box && !box.busy && !el.contains(document.activeElement)) peClose(true);
+  }, 0));
+  if (!raw) field.addEventListener("paste", (e) => {
+    e.preventDefault();
+    document.execCommand("insertText", false, (e.clipboardData.getData("text/plain") || "").replace(/\s*\n\s*/g, " "));
+  });
+  pageEl.append(el);
+  field.focus();
+  if (!raw) {
+    const r = document.createRange();
+    r.selectNodeContents(field); r.collapse(false);
+    if (opts.html != null) r.setStart(field, 0), r.collapse(true);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  }
+  if (u && document.body.dataset.view === "both" && bodyEd) {
+    const ln = Math.min(bodyEd.state.doc.lines, u.bs + 1);
+    bodyEd.dispatch({ selection: { anchor: bodyEd.state.doc.line(ln).from }, scrollIntoView: true });
+  }
+}
+
+function peInit() {
+  const pages = $("#pages");
+  let down = null;
+  pages.addEventListener("pointerdown", (e) => {
+    down = { x: e.clientX, y: e.clientY };
+    if (peBox && !peBox.el.contains(e.target)) { peClose(true); down = null; }
+  }, true);
+  pages.addEventListener("click", (e) => {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
+    if (e.target.closest("a, input, select, textarea, button, .pe-box, .pmdv-bar, .pmdv-field, .pmdv-link")) return;
+    if (String(getSelection()).trim()) return;
+    const pageEl = e.target.closest(".pmdv-page");
+    if (!pageEl) return;
+    if ($("#preview").classList.contains("stale")) { toast("Ret fejlen i teksten først. Siderne viser den seneste gyldige version."); return; }
+    const list = peMap();
+    if (!list) return;
+    const r = pageEl.getBoundingClientRect(), s = r.width / peRendered.info.width;
+    const pi = Number(pageEl.dataset.index), x = (e.clientX - r.left) / s, y = (e.clientY - r.top) / s;
+    const i = PE.hit(list, pi, x, y);
+    if (i !== null) return peOpen(list[i], pageEl);
+    // Under the last text: write more.
+    const last = list[list.length - 1];
+    const lb = last && last.boxes[last.boxes.length - 1];
+    if (!last || (lb && pi === lb.page && y > lb.y1) || (lb && pi > lb.page)) {
+      const look = lookSettings();
+      const size = Number(look.fontSize) || 11;
+      const y0 = lb && pi === lb.page ? lb.y1 + size * 0.8 : Math.max(y - size, 60);
+      peOpen(null, pageEl, { html: "", insertAt: S.body.split("\n").length, at: { page: pi, x0: 0, y0, x1: 0, y1: y0 + size, size } });
+    }
+  });
 }
 
 // ---------------------------------------------------------------- templates
@@ -1248,7 +1576,8 @@ function help() {
         row("Gem", "I Chrome og Edge gemmes direkte i filen. Andre browsere henter en kopi"),
         row("Indsæt", "Billeder, tabeller, bokse, sideskift, indholdsfortegnelse og formularfelter"),
         row("PDF / Word", "Gem en kopi som PDF eller Word-dokument"),
-        row("Udseende", "Papir, margener, skrift, farver, sidetal, sidehoved og sidefod"),
+        row("Tilpas", "Visning (Markdown, begge eller sider), papir, margener, skrift, farver, sidetal, sidehoved og sidefod"),
+        row("Klik på en side", "Ret teksten direkte på siden. Tabeller og felter åbnes som Markdown"),
         row("Info", "Titel, forfatter, dato, sprog og dansk orddeling"),
         row("Formular", "Felter, svar og opsamling af svar fra mange filer til CSV")),
       h("h2", {}, "Genveje"),
@@ -1386,18 +1715,18 @@ Skriv din tekst her. Siderne til højre opdateres, mens du skriver, og ser ens u
 ## Sådan kommer du i gang
 
 - **Ny** giver dig skabeloner: brev, referat, rapport, tilmelding og faktura.
-- Fanen *Udseende* styrer papir, margener, skrift, farver, sidetal og sidehoved med menuer.
+- **Tilpas** vælger visning (Markdown, begge eller kun siderne) og styrer papir, skrift, farver og sidetal.
+- Klik på teksten på en side for at rette den direkte.
 - *Indsæt* tilføjer billeder, tabeller, formularfelter og en indholdsfortegnelse med sidetal.
 - **Gem** skriver en .pmd-fil, og **PDF** laver en PDF.
 
 | Fane | Hvad den indeholder |
 |:--|:--|
 | Tekst | Selve teksten i Markdown |
-| Udseende | Menuer til layout |
 | Info | Titel, forfatter, dato og dansk orddeling |
 | Filer | Indlejrede billeder og fonte |
 | Formular | Felter og opsamling af svar |
-| Stil | Den rå CSS, hvis du vil skrive den selv |
+| CSS | Den rå CSS (Tilpas › Rediger CSS) |
 
 Dansk orddeling er slået til, så lange ord som arbejdsmiljørepræsentant og skolebestyrelsesmøde kan deles pænt.
 `;
@@ -1415,6 +1744,8 @@ async function start() {
   hyph = new Hyphenator(A.patterns);
 
   makeEditors();
+  initialView();
+  uiFonts();
   view = PMDViewer.mount($("#pages"), pmdView, "%PMD-0.1\n%PMD:meta\ntitle: x\n%PMD:body\n%PMD:end\n", {
     scroller: $("#preview"),
     hidePDF: true,
@@ -1443,10 +1774,10 @@ async function start() {
     if (p.classList.contains("panel")) p.tabIndex = 0; // scrollable with the keyboard
   }
   $("#btn-problems").onclick = () => $("#problems").classList.toggle("open");
-  $("#btn-view").onclick = () => {
-    const on = document.body.classList.toggle("show-preview");
-    $("#btn-view .tl").textContent = on ? "Rediger" : "Sider";
-  };
+  $("#btn-custom").onclick = () => ($("#custom").hidden ? openCustom() : closeCustom());
+  $("#custom").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeCustom(); $("#btn-custom").focus(); } });
+  addEventListener("resize", () => { placeCustom(); peClose(true); });
+  peInit();
   const doInsert = (v) => {
     if (v === "image") insertImage();
     else if (v === "field" || v === "check" || v === "choice") insertField(v);

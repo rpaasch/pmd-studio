@@ -24,7 +24,7 @@
     <div id="docsub" class="docsub"></div>
   </div>
   <nav class="tools tools-right" aria-label="Dokument">
-    <button id="btn-view" class="tb mobile-only" title="Skift mellem editor og visning"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M8.5 8h7M8.5 11.5h7M8.5 15h4"/></svg><span class="tl">Sider</span></button>
+    <button id="btn-custom" class="tb" title="Tilpas visning og udseende" aria-haspopup="dialog" aria-expanded="false" aria-controls="custom"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg><span class="tl">Tilpas</span></button>
     <button id="btn-insert" class="tb" title="Indsæt i teksten" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-insert"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/></svg><span class="tl">Indsæt</span></button>
     <button id="btn-share" class="tb" title="Gem som, PDF og Word" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-share"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5V3.5"/><path d="M8.2 7.2L12 3.4l3.8 3.8"/><path d="M8.5 10H7a2.5 2.5 0 0 0-2.5 2.5v5A2.5 2.5 0 0 0 7 20h10a2.5 2.5 0 0 0 2.5-2.5v-5A2.5 2.5 0 0 0 17 10h-1.5"/></svg><span class="tl">Del</span></button>
     <button id="btn-help" class="tb" title="Hjælp og genveje"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1.1.9-1.1 1.6v.4"/><circle cx="12" cy="16.9" r=".4" fill="currentColor"/></svg><span class="tl">Hjælp</span></button>
@@ -32,6 +32,7 @@
 </header>
 
 <main>
+<div class="custom" id="custom" role="dialog" aria-label="Tilpas" hidden></div>
 <div class="menu" id="menu-insert" role="menu" aria-label="Indsæt" hidden>
   <button role="menuitem" data-insert="image"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/></svg><span>Billede…</span></button>
   <button role="menuitem" data-insert="table"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M3.5 10h17M3.5 14.5h17M10 5v14"/></svg><span>Tabel</span></button>
@@ -54,16 +55,14 @@
   <section class="left">
     <div class="tabbar"><div class="tabs seg" role="tablist" aria-label="Dele af dokumentet">
       <button data-tab="body" class="on">Tekst</button>
-      <button data-tab="look">Udseende</button>
       <button data-tab="info">Info</button>
       <button data-tab="files">Filer</button>
       <button data-tab="form">Formular</button>
       <button data-tab="check">Tjek</button>
-      <button data-tab="style">Stil</button>
+      <button data-tab="style">CSS</button>
       <button data-tab="source">Kilde</button>
     </div></div>
     <div class="pane" id="tab-body"><div id="ed-body" class="ed"></div></div>
-    <div class="pane panel" id="tab-look" hidden></div>
     <div class="pane panel" id="tab-check" hidden></div>
     <div class="pane" id="tab-style" hidden><div id="ed-style" class="ed"></div></div>
     <div class="pane panel" id="tab-info" hidden></div>

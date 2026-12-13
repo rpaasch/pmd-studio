@@ -199,7 +199,7 @@ function analyze(json, o) {
     const c = contrast(o.accent, "#ffffff");
     checks.push({
       ok: c >= 4.5, title: "Farven på overskrifter og links har nok kontrast",
-      detail: `Kontrast mod hvid: ${c.toFixed(1)}:1. ${c >= 4.5 ? "Kravet til almindelig tekst (4,5:1) er opfyldt." : c >= 3 ? "Nok til store overskrifter (3:1), men ikke til links i brødtekst (4,5:1). Vælg en mørkere farve under Udseende." : "For lidt. Vælg en mørkere farve under Udseende."}`,
+      detail: `Kontrast mod hvid: ${c.toFixed(1)}:1. ${c >= 4.5 ? "Kravet til almindelig tekst (4,5:1) er opfyldt." : c >= 3 ? "Nok til store overskrifter (3:1), men ikke til links i brødtekst (4,5:1). Vælg en mørkere farve under Tilpas." : "For lidt. Vælg en mørkere farve under Tilpas."}`,
     });
   }
 

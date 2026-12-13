@@ -61,15 +61,20 @@ final class PMDStudioUITests: XCTestCase {
         sleep(4)
         shot(app, "03 Brev i editoren")
 
-        // On a wide screen text and pages sit side by side and there is no
-        // button to switch between them.
-        let pages = byID(app, "btn-view")
-        if pages.waitForExistence(timeout: 5), pages.isHittable {
-            pages.tap()
-            sleep(3)
-            shot(app, "04 Siderne")
-            pages.tap()   // back to the text
+        // The Tilpas panel: view (Markdown, both, pages) and the look.
+        let custom = byID(app, "btn-custom")
+        if custom.waitForExistence(timeout: 5), custom.isHittable {
+            custom.tap()
             sleep(2)
+            shot(app, "04 Tilpas")
+            for (id, name) in [("view-md", "04b Markdown"), ("view-both", "04c Begge"), ("view-pages", "04d Sider")] {
+                let b = byID(app, id)
+                if b.waitForExistence(timeout: 3), b.isHittable { b.tap(); sleep(2); shot(app, name) }
+            }
+            let done = byID(app, "custom-done")
+            if done.exists, done.isHittable { done.tap() }
+            sleep(2)
+            shot(app, "04e Siderne")
         }
 
         XCUIDevice.shared.orientation = .landscapeLeft
