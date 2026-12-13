@@ -5,8 +5,7 @@
 #     grows (PMD_BUILD_NUMBER, or the number of commits), as TestFlight wants
 #   - the web app in pmd-apple/PMDStudio/Resources
 #   - already there and newer than the web app's sources: nothing to do
-#   - Node available: build it from source
-#   - otherwise: take it from the latest release
+#   - otherwise: build it from source with Node, without the network
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 dest="$root/pmd-apple/PMDStudio/Resources/pmd-studio.html"
@@ -37,15 +36,18 @@ fi
 if [ -f "$dest" ] && [ -z "$(find "$root/pmd-studio/src" "$root/pmd-tools/src" -newer "$dest" -type f | head -1)" ]; then
   exit 0
 fi
-if command -v node >/dev/null && command -v npm >/dev/null; then
-  echo "Bygger webappen til Apple-appen …"
-  for d in pmd-tools pmd-studio; do
-    [ -d "$root/$d/node_modules" ] || (cd "$root/$d" && npm ci --no-audit --no-fund --silent)
-  done
-  (cd "$root/pmd-studio" && node build.js >/dev/null)
-  cp "$root/pmd-studio/dist/pmd-studio.html" "$dest"
-else
-  # Releases before 1.0 are pre-releases, which /releases/latest leaves out.
-  echo "Node mangler; henter webappen fra udgivelsen v$(tr -d '[:space:]' < "$root/VERSION") …"
-  curl -fsSL -o "$dest" "https://github.com/rpaasch/pmd-studio/releases/download/v$(tr -d '[:space:]' < "$root/VERSION")/PMD-Studio.html"
+# Built here from the sources, never downloaded: the project builds offline
+# once the Node packages are installed (npm ci in pmd-tools and pmd-studio).
+if ! command -v node >/dev/null; then
+  echo "Node mangler. Installér Node (fx brew install node) og kør xcodegen igen." >&2
+  exit 1
 fi
+for d in pmd-tools pmd-studio; do
+  if [ ! -d "$root/$d/node_modules" ]; then
+    echo "Pakkerne i $d mangler. Kør én gang med net: (cd $d && npm ci)" >&2
+    exit 1
+  fi
+done
+echo "Bygger webappen til Apple-appen …"
+(cd "$root/pmd-studio" && node build.js >/dev/null)
+cp "$root/pmd-studio/dist/pmd-studio.html" "$dest"

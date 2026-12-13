@@ -14,7 +14,7 @@ cd pmd-apple
 xcodegen && open PMDStudio.xcodeproj
 ```
 
-`xcodegen` bygger selv webappen ind i projektet (med Node, ellers hentes den fra den seneste udgivelse) og sætter versionen fra `VERSION` og et build-nummer, der altid stiger. Dit team-ID læses fra udviklercertifikatet i nøgleringen og skrives kun i den lokale `Version.xcconfig`, som git ignorerer. Det kommer aldrig i repository'et. Vælg din iPhone, iPad eller "My Mac", og tryk ▶︎. Kræver Xcode 26 eller nyere. Til iOS 27 (fx iPhone Duo) skal det være Xcode 27.
+`xcodegen` bygger selv webappen ind i projektet med Node, uden net (første gang skal `npm ci` køres i `pmd-tools` og `pmd-studio`), og sætter versionen fra `VERSION` og et build-nummer, der altid stiger. Dit team-ID læses fra udviklercertifikatet i nøgleringen og skrives kun i den lokale `Version.xcconfig`, som git ignorerer. Det kommer aldrig i repository'et. Vælg din iPhone, iPad eller "My Mac", og tryk ▶︎. Kræver Xcode 26 eller nyere. Til iOS 27 (fx iPhone Duo) skal det være Xcode 27.
 
 ## Sådan hænger det sammen
 
