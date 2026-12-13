@@ -21,7 +21,7 @@ xcodegen && open PMDStudio.xcodeproj
 | Fil | Hvad |
 |:--|:--|
 | `PMDStudioApp.swift` | `DocumentGroup` med en ny tom fil (editoren viser så skabelonerne) |
-| `PMDDocument.swift` | `FileDocument`: filen er dens UTF-8-tekst. Filtyperne `dk.paasch.pmd` og Markdown |
+| `PMDDocument.swift` | `FileDocument`: filen er dens UTF-8-tekst. Filtyperne `dk.rpaasch.pmd` og Markdown |
 | `EditorWebView.swift` | WKWebView for iOS og macOS og broen `window.PMDHost` til webappen |
 | `project.yml` | XcodeGen-projekt: filtyper, sandbox, ikon |
 
@@ -38,7 +38,7 @@ Kræver Apple Developer Program.
 
 **Én gang:**
 
-1. Opret appen i [App Store Connect](https://appstoreconnect.apple.com): *Apps* → **+** → *Ny app*. iOS, navnet "PMD Studio", bundle-id `dk.paasch.pmdstudio`, SKU fx `pmdstudio`.
+1. Opret appen i [App Store Connect](https://appstoreconnect.apple.com): *Apps* → **+** → *Ny app*. iOS, navnet "PMD Studio", bundle-id `dk.rpaasch.pmdstudio`, SKU fx `pmdstudio`.
 2. Lav en API-nøgle: *Users and Access* → *Integrations* → *App Store Connect API* → **+**, adgang **Admin** (så GitHub kan lave signeringscertifikatet selv). Hent `.p8`-filen.
 3. Læg nøglen i Workeren `pmd-studio-ci` (mappen `worker/`), samme mønster som ID3Maps-Workeren:
    ```sh

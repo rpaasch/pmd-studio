@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/neutralinojs/neutralinojs/main/schemas/neutralino.config.schema.json",
-  "applicationId": "dk.paasch.pmdstudio",
+  "applicationId": "dk.rpaasch.pmdstudio",
   "applicationName": "PMD Studio",
   "author": "Rasmus Paasch",
   "description": "Editor til Portable Markdown (.pmd)",

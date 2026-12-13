@@ -12,8 +12,8 @@ stage() { # $1 = neutralino binary, $2 = staging root
   install -Dm755 "$1" "$r/usr/bin/pmd-studio"
   install -Dm644 "$pk/pmd-studio.desktop" "$r/usr/share/applications/pmd-studio.desktop"
   install -Dm644 "$pk/pmd-studio-mime.xml" "$r/usr/share/mime/packages/pmd-studio.xml"
-  sed "s/@VERSION@/$version/; s/@DATE@/$date/" "$pk/dk.paasch.pmdstudio.metainfo.xml" \
-    | install -Dm644 /dev/stdin "$r/usr/share/metainfo/dk.paasch.pmdstudio.metainfo.xml"
+  sed "s/@VERSION@/$version/; s/@DATE@/$date/" "$pk/dk.rpaasch.pmdstudio.metainfo.xml" \
+    | install -Dm644 /dev/stdin "$r/usr/share/metainfo/dk.rpaasch.pmdstudio.metainfo.xml"
   for s in 16 32 48 64 128 256 512; do
     install -Dm644 "$pk/icons/$s.png" "$r/usr/share/icons/hicolor/${s}x${s}/apps/pmd-studio.png"
   done
@@ -79,7 +79,7 @@ cp -a $b/. %{buildroot}/
 /usr/bin/pmd-studio
 /usr/share/applications/pmd-studio.desktop
 /usr/share/mime/packages/pmd-studio.xml
-/usr/share/metainfo/dk.paasch.pmdstudio.metainfo.xml
+/usr/share/metainfo/dk.rpaasch.pmdstudio.metainfo.xml
 /usr/share/icons/hicolor/*/apps/pmd-studio.png
 %doc /usr/share/doc/pmd-studio
 SPEC

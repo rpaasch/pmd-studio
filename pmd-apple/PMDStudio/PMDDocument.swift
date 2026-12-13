@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 extension UTType {
     /// Portable Markdown, declared in Info.plist (UTExportedTypeDeclarations).
-    static let pmd = UTType(exportedAs: "dk.paasch.pmd", conformingTo: .utf8PlainText)
+    static let pmd = UTType(exportedAs: "dk.rpaasch.pmd", conformingTo: .utf8PlainText)
     /// Markdown, opened and converted to PMD on the first save.
     static let markdownText = UTType(importedAs: "net.daringfireball.markdown", conformingTo: .plainText)
 }

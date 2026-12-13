@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>dk.paasch.pmdstudio</id>
+  <id>dk.rpaasch.pmdstudio</id>
   <name>PMD Studio</name>
   <summary>Editor for Portable Markdown documents</summary>
   <summary xml:lang="da">Editor til Portable Markdown-dokumenter</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
-  <developer id="dk.paasch"><name>Rasmus Paasch</name></developer>
+  <developer id="dk.rpaasch"><name>Rasmus Paasch</name></developer>
   <description>
     <p>Write Markdown and see fixed, print-ready pages beside it. Templates, appearance menus,
     page numbers, a table of contents that keeps itself up to date, forms, Danish hyphenation,

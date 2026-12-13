@@ -3,7 +3,7 @@
 <plist version="1.0"><dict>
  <key>CFBundleName</key><string>PMD Studio</string>
  <key>CFBundleDisplayName</key><string>PMD Studio</string>
- <key>CFBundleIdentifier</key><string>dk.paasch.pmdstudio.portable</string>
+ <key>CFBundleIdentifier</key><string>dk.rpaasch.pmdstudio.portable</string>
  <key>CFBundleVersion</key><string>@VERSION@</string>
  <key>CFBundleShortVersionString</key><string>@VERSION@</string>
  <key>CFBundleExecutable</key><string>pmd-studio</string>
