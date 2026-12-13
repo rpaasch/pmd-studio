@@ -1,0 +1,15 @@
+PMD Studio til Linux
+
+Start programmet med: ./pmd-studio  (eller ./pmd-studio dokument.pmd)
+
+Programmet bruger systemets egen browsermotor og fil-dialoger. De fleste
+skriveborde har dem i forvejen. Ellers installeres de sådan (Debian/Ubuntu):
+
+  sudo apt install libwebkit2gtk-4.1-0 zenity
+
+Uden zenity (eller kdialog på KDE) kan programmet ikke vise Åbn- og
+Gem-dialoger, og det siger det så.
+
+Vil du have programmet i menuen: læg pmd-studio i ~/.local/bin,
+pmd-studio.png i ~/.local/share/icons og pmd-studio.desktop i
+~/.local/share/applications.

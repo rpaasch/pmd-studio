@@ -1,0 +1,14 @@
+PMD Studio til Mac (portabel)
+
+Træk "PMD Studio.app" hen hvor du vil, fx i Programmer eller på et USB-stik.
+Den virker på både Apple Silicon og Intel.
+
+Programmet er ikke signeret. Første gang: højreklik på appen og vælg "Åbn",
+og bekræft. Alternativt i Terminal:
+  xattr -dr com.apple.quarantine "PMD Studio.app"
+
+Som udvikler kan du signere den selv:
+  codesign --force --deep --sign "Developer ID Application: …" "PMD Studio.app"
+
+Den rigtige Mac-app med Finder-integration, iCloud og autosave er
+Xcode-projektet i mappen pmd-apple (samme kode som iPhone/iPad-appen).

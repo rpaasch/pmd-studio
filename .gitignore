@@ -1,0 +1,14 @@
+node_modules/
+dist/
+out/
+build/
+pmd-desktop/bin/
+pmd-desktop/resources/index.html
+pmd-desktop/.tmp/
+pmd-apple/PMDStudio/Resources/pmd-studio.html
+pmd-apple/*.xcodeproj/
+pmd-apple/dd/
+*.xcresult
+tests/fuzz/cm-fails.json
+tests/verapdf/cp.txt
+.DS_Store

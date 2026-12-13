@@ -1,0 +1,15 @@
+{
+  "name": "pmd-commonmark-tests",
+  "version": "1.0.0",
+  "description": "Kører CommonMark-specifikationens 652 eksempler gennem Markdown→PMD, orddeling, Word- og PDF-eksport",
+  "scripts": {
+    "build": "../../pmd-studio/node_modules/.bin/esbuild ../../pmd-studio/src/docx-export.js --bundle --platform=node --format=cjs --log-level=error --outfile=build/dx.cjs && ../../pmd-studio/node_modules/.bin/esbuild ../../pmd-tools/src/pdf-finish.js --bundle --platform=node --format=cjs --log-level=error --outfile=build/pf.cjs",
+    "test": "npm run build && node cm.js && node cmdocx.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "axe-core": "^4.14.1",
+    "commonmark-spec": "^0.31.2"
+  },
+  "private": true
+}

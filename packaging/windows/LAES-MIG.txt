@@ -1,0 +1,13 @@
+PMD Studio til Windows (portabel)
+
+Kør "PMD Studio.exe". Der er intet at installere, og programmet kan ligge på
+et USB-stik. Det skriver ikke i registreringsdatabasen og gemmer kun de filer,
+du selv vælger.
+
+Kræver Microsoft Edge WebView2, som følger med Windows 11 og opdaterede
+Windows 10. Mangler det, kan det hentes gratis hos Microsoft.
+
+Første gang viser Windows måske "Windows beskyttede din pc", fordi programmet
+ikke er signeret. Vælg "Flere oplysninger" og "Kør alligevel".
+
+Du kan åbne en fil direkte ved at trække den hen på "PMD Studio.exe".

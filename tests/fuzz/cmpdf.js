@@ -1,0 +1,11 @@
+const fs=require("fs");const spec=require("commonmark-spec");
+const PMD=require("../../pmd-tools/src/pmd-core.js");const {md2pmd}=require("../../pmd-tools/src/md2pmd");
+const {toDocx}=require("./build/dx.cjs");const {finishPdf}=require("./build/pf.cjs");const container=require("../../pmd-tools/src/container");const F="../../pmd-tools/fonts/";
+(async()=>{const p=await PMD.load(fs.readFileSync("../../pmd-tools/pmd.wasm"));
+for(const t of spec.tests.filter((_,i)=>i%8===0)){const md=t.markdown.replace(/→/g,"\t");
+ const r=await md2pmd(md,{loadFont:f=>fs.readFileSync(F+f),readFile:()=>null,validate:x=>p.open(x)});
+ if(!p.open(r.text).valid) continue; const doc=container.parse(r.text);const json=p.json();
+ const pdf=await finishPdf(p.pdf(),{meta:container.entries(container.section(doc,"meta")),labels:new Map()});
+ fs.writeFileSync(`${process.env.OUT||"/tmp/cmpdf"}/ex${t.number}.pdf`,pdf);
+ const blob=await toDocx({json,meta:container.entries(container.section(doc,"meta")),style:container.section(doc,"style").lines.join("\n"),form:[],assets:new Map(),fonts:{}});
+ fs.writeFileSync(`${process.env.OUT||"/tmp/cmpdf"}/ex${t.number}.docx`,Buffer.from(await blob.arrayBuffer()));}})();

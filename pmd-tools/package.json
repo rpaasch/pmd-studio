@@ -1,0 +1,41 @@
+{
+  "name": "pmd-tools",
+  "version": "0.1.0",
+  "description": "Værktøjer til Portable Markdown (PMD): Markdown→PMD, dansk orddeling, formular-opsamling, check og PDF",
+  "main": "src/cli.js",
+  "scripts": {
+    "build": "esbuild src/cli.js --bundle --platform=node --target=node18 --outfile=dist/pmd-tools.js",
+    "test": "node test/run.js"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "mdast-util-from-markdown": "^2.1.0",
+    "mdast-util-frontmatter": "^2.0.1",
+    "mdast-util-gfm": "^3.1.0",
+    "micromark-extension-frontmatter": "^2.0.0",
+    "micromark-extension-gfm": "^3.0.0",
+    "pdf-lib": "^1.17.1",
+    "yaml": "^2.9.1"
+  },
+  "bin": {
+    "pmd-tools": "dist/pmd-tools.js"
+  },
+  "files": [
+    "dist",
+    "fonts",
+    "data",
+    "pmd.wasm",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "pmd",
+    "portable-markdown",
+    "markdown",
+    "pdf"
+  ]
+}

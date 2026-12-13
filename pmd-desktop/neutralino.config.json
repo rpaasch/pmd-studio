@@ -1,0 +1,54 @@
+{
+  "$schema": "https://raw.githubusercontent.com/neutralinojs/neutralinojs/main/schemas/neutralino.config.schema.json",
+  "applicationId": "dk.paasch.pmdstudio",
+  "applicationName": "PMD Studio",
+  "author": "Rasmus Paasch",
+  "description": "Editor til Portable Markdown (.pmd)",
+  "copyright": "MIT",
+  "version": "0.1.0",
+  "defaultMode": "window",
+  "port": 0,
+  "documentRoot": "/resources/",
+  "url": "/",
+  "enableServer": true,
+  "enableNativeAPI": true,
+  "tokenSecurity": "one-time",
+  "logging": {
+    "enabled": false,
+    "writeToLogFile": false
+  },
+  "nativeAllowList": [
+    "app.exit",
+    "os.showOpenDialog",
+    "os.showSaveDialog",
+    "os.open",
+    "os.getPath",
+    "filesystem.readFile",
+    "filesystem.writeFile",
+    "filesystem.writeBinaryFile",
+    "window.setTitle",
+    "events.*"
+  ],
+  "globalVariables": {},
+  "modes": {
+    "window": {
+      "title": "PMD Studio",
+      "width": 1280,
+      "height": 820,
+      "minWidth": 640,
+      "minHeight": 420,
+      "center": true,
+      "icon": "/resources/icon.png",
+      "enableInspector": false,
+      "exitProcessOnClose": false
+    }
+  },
+  "cli": {
+    "binaryName": "pmd-studio",
+    "resourcesPath": "/resources/",
+    "extensionsPath": "/extensions/",
+    "clientLibrary": "/resources/js/neutralino.js",
+    "binaryVersion": "6.11.0",
+    "clientVersion": "6.11.0"
+  }
+}

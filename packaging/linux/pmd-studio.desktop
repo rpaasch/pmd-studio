@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PMD Studio
+Comment=Editor til Portable Markdown (.pmd)
+Exec=pmd-studio %f
+Icon=pmd-studio
+Categories=Office;TextEditor;
+MimeType=text/x-pmd;text/markdown;

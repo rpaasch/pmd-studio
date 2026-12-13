@@ -1,0 +1,15 @@
+<!-- Fetches veraPDF, the reference checker for PDF/UA. Used by
+     tests/verapdf/check.sh: mvn dependency:build-classpath, then the CLI. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>dk.paasch.pmdstudio</groupId>
+  <artifactId>verapdf-check</artifactId>
+  <version>1</version>
+  <dependencies>
+    <dependency>
+      <groupId>org.verapdf.apps</groupId>
+      <artifactId>greenfield-apps</artifactId>
+      <version>1.28.2</version>
+    </dependency>
+  </dependencies>
+</project>

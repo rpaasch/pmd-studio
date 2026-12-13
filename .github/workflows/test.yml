@@ -1,0 +1,154 @@
+name: Byg og test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Byg alt (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Byg webapp, desktop-programmer og pakker
+        run: bash scripts/build-all.sh
+      - name: CommonMark-test (652 eksempler gennem Markdown, orddeling, Word og PDF)
+        working-directory: tests/fuzz
+        run: npm ci --no-audit --no-fund && npm test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pakker
+          path: |
+            out/*.zip
+            out/PMD Studio.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apple-web
+          path: pmd-apple/PMDStudio/Resources/pmd-studio.html
+
+  linux:
+    name: Test på Linux
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: pakker, path: pkg }
+      - name: Systemets browsermotor, fil-dialoger og en virtuel skærm
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libwebkit2gtk-4.1-0 zenity xvfb xdotool imagemagick
+      - run: unzip -q pkg/PMD-Studio-Linux.zip -d app
+      - run: bash tests/desktop/linux.sh "$PWD/app/pmd-studio" "$PWD/tests/fixtures/faktura.pmd" "$PWD/result"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: resultat-linux, path: result }
+
+  windows:
+    name: Test på Windows
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: pakker, path: pkg }
+      - shell: pwsh
+        run: Expand-Archive pkg/PMD-Studio-Windows.zip -DestinationPath app
+      - shell: pwsh
+        run: ./tests/desktop/windows.ps1 -Exe "$PWD\app\PMD Studio.exe" -Fixture "$PWD\tests\fixtures\faktura.pmd" -Out "$PWD\result"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: resultat-windows, path: result }
+
+  mac:
+    name: Test på Mac
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: pakker, path: pkg }
+      - run: ditto -x -k pkg/PMD-Studio-Mac.zip app && brew install cliclick
+      - run: bash tests/desktop/mac.sh "$PWD/app/PMD Studio.app" "$PWD/tests/fixtures/faktura.pmd" "$PWD/result"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: resultat-mac, path: result }
+
+  xcode:
+    name: Xcode – Mac, iPhone Duo og iPad
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: pmd-apple
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apple-web, path: pmd-apple/PMDStudio/Resources }
+      - name: Xcode-version og simulatorer
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1)"
+          xcodebuild -version
+          xcrun simctl list devices available | tee ../simulators.txt
+      - run: brew install xcodegen xcbeautify && xcodegen generate
+      - name: Byg Mac-appen
+        run: |
+          xcodebuild build -project PMDStudio.xcodeproj -scheme PMDStudio -destination 'platform=macOS' \
+            -derivedDataPath dd CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= | xcbeautify || exit ${PIPESTATUS[0]}
+      - name: Start Mac-appen og tag et skærmbillede
+        continue-on-error: true
+        run: |
+          mkdir -p ../result/mac-app
+          open "dd/Build/Products/Debug/PMD Studio.app"; sleep 15
+          screencapture -x ../result/mac-app/01-start.png
+      - name: UI-test på iPhone Duo, en almindelig iPhone og iPad
+        run: |
+          mkdir -p ../result
+          pick() { xcrun simctl list devices available | grep -E "$1" | head -1 | sed -E 's/^ *//; s/ \([0-9A-F-]{36}\).*//' || true; }
+          duo="$(pick 'iPhone Duo')"; phone="$(pick 'iPhone [0-9]+ Pro \(')"; pad="$(pick 'iPad Air')"
+          echo "Duo: ${duo:-findes ikke i denne Xcode} | iPhone: $phone | iPad: $pad" | tee -a ../result/devices.txt
+          status=0
+          for dev in "$duo" "$phone" "$pad"; do
+            [ -n "$dev" ] || continue
+            slug=$(echo "$dev" | tr ' ' '-' | tr -cd '[:alnum:]-')
+            xcodebuild test -project PMDStudio.xcodeproj -scheme PMDStudio \
+              -destination "platform=iOS Simulator,name=$dev" -derivedDataPath dd \
+              -resultBundlePath "../result/$slug.xcresult" CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= | xcbeautify || status=1
+            mkdir -p "../result/$slug"
+            xcrun xcresulttool export attachments --path "../result/$slug.xcresult" --output-path "../result/$slug" || true
+          done
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultat-xcode
+          path: |
+            result/**/*.png
+            result/**/*.json
+            result/devices.txt
+            simulators.txt
+
+  pdfua:
+    name: PDF/UA-tjek af PDF'erne fra alle systemer
+    needs: [linux, windows, mac]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/download-artifact@v4
+        with: { pattern: resultat-*, path: results }
+      - run: bash tests/verapdf/check.sh results

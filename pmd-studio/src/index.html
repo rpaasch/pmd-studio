@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>PMD Studio</title>
+<meta name="claude:search" content="A browser editor for Portable Markdown (.pmd) documents: write Markdown on the left and see fixed, print-ready pages on the right, laid out by the pmd-rs reference implementation running as WebAssembly. Open and save files locally, convert Markdown, add Danish hyphenation, fill in form fields, export PDF and collect form answers as CSV. Like a small word processor or PDF editor for text-based documents.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%234fa88c'/%3E%3Cstop offset='1' stop-color='%231f5c4a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='1' y='1' width='30' height='30' rx='7.5' fill='url%28%23g%29'/%3E%3Cpath d='M9 6.5h10l4.5 4.5v14a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-17.5a1 1 0 0 1 1-1z' fill='%23fff'/%3E%3Cpath d='M11 12h6M11 15.5h9M11 19h7' stroke='%232a7a62' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>/*CSS*/</style>
+</head>
+<body>
+<header class="top">
+  <h1 class="brandname">PMD Studio</h1>
+  <nav class="tools tools-left" aria-label="Fil">
+    <button id="btn-new" class="tb" title="Nyt dokument fra en skabelon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V13"/><path d="M17.6 3.6a1.9 1.9 0 0 1 2.8 2.8L12 14.8l-3.6.8.8-3.6z"/></svg><span class="tl">Ny</span></button>
+    <button id="btn-open" class="tb" title="Åbn .pmd eller .md (⌘O)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5V17a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2V9.5a2 2 0 0 0-2-2h-6.3l-2-2.5H5.5a2 2 0 0 0-2 2z"/><path d="M3.5 10h17"/></svg><span class="tl">Åbn</span></button>
+    <button id="btn-save" class="tb" title="Gem (⌘S)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v10"/><path d="M8 9.8l4 4 4-4"/><path d="M4 14v3.5A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V14"/></svg><span class="tl">Gem</span></button>
+  </nav>
+  <div class="titlebox">
+    <div id="docname" class="docname">Indlæser…</div>
+    <div id="docsub" class="docsub"></div>
+  </div>
+  <nav class="tools tools-right" aria-label="Dokument">
+    <button id="btn-view" class="tb mobile-only" title="Skift mellem editor og visning"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M8.5 8h7M8.5 11.5h7M8.5 15h4"/></svg><span class="tl">Sider</span></button>
+    <button id="btn-insert" class="tb" title="Indsæt i teksten" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-insert"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/></svg><span class="tl">Indsæt</span></button>
+    <button id="btn-share" class="tb" title="Gem som, PDF og Word" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-share"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5V3.5"/><path d="M8.2 7.2L12 3.4l3.8 3.8"/><path d="M8.5 10H7a2.5 2.5 0 0 0-2.5 2.5v5A2.5 2.5 0 0 0 7 20h10a2.5 2.5 0 0 0 2.5-2.5v-5A2.5 2.5 0 0 0 17 10h-1.5"/></svg><span class="tl">Del</span></button>
+    <button id="btn-help" class="tb" title="Hjælp og genveje"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1.1.9-1.1 1.6v.4"/><circle cx="12" cy="16.9" r=".4" fill="currentColor"/></svg><span class="tl">Hjælp</span></button>
+  </nav>
+</header>
+
+<main>
+<div class="menu" id="menu-insert" role="menu" aria-label="Indsæt" hidden>
+  <button role="menuitem" data-insert="image"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/></svg><span>Billede…</span></button>
+  <button role="menuitem" data-insert="table"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M3.5 10h17M3.5 14.5h17M10 5v14"/></svg><span>Tabel</span></button>
+  <button role="menuitem" data-insert="note"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4.5" width="16" height="15" rx="3"/><path d="M8 9.5h8M8 13h5"/></svg><span>Boks</span></button>
+  <button role="menuitem" data-insert="break"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5v4a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 7.5v-4"/><path d="M6 20.5v-4a1.5 1.5 0 0 1 1.5-1.5h9a1.5 1.5 0 0 1 1.5 1.5v4"/><path d="M3.5 12h2M9 12h2M13 12h2M18.5 12h2"/></svg><span>Sideskift</span></button>
+  <button role="menuitem" data-insert="toc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5h11M9 12h11M12 17.5h8"/><circle cx="5" cy="6.5" r=".9" fill="currentColor"/><circle cx="5" cy="12" r=".9" fill="currentColor"/><circle cx="8" cy="17.5" r=".9" fill="currentColor"/></svg><span>Indholdsfortegnelse</span></button>
+  <hr role="separator">
+  <button role="menuitem" data-insert="field"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="17" height="10" rx="2.5"/><path d="M8 10v4"/></svg><span>Tekstfelt…</span></button>
+  <button role="menuitem" data-insert="check"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.3 12.2l2.6 2.6 4.8-5.3"/></svg><span>Afkrydsning…</span></button>
+  <button role="menuitem" data-insert="choice"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.3" fill="currentColor" stroke="none"/></svg><span>Valgmulighed…</span></button>
+  <hr role="separator">
+  <button role="menuitem" data-insert="recalc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.8 4.5v4.2h-4.2"/></svg><span>Genberegn formler</span></button>
+</div>
+<div class="menu" id="menu-share" role="menu" aria-label="Del" hidden>
+  <button role="menuitem" id="btn-saveas"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v10"/><path d="M8 9.8l4 4 4-4"/><path d="M4 14v3.5A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V14"/></svg><span>Gem som…<kbd>⇧⌘S</kbd></span></button>
+  <hr role="separator">
+  <button role="menuitem" id="btn-pdf"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3.5H7.5a2.5 2.5 0 0 0-2.5 2.5v12a2.5 2.5 0 0 0 2.5 2.5h9A2.5 2.5 0 0 0 19 18V8.5z"/><path d="M14 3.5V8.5h5"/></svg><span>Eksportér som PDF…</span></button>
+  <button role="menuitem" id="btn-docx"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3.5H7.5a2.5 2.5 0 0 0-2.5 2.5v12a2.5 2.5 0 0 0 2.5 2.5h9A2.5 2.5 0 0 0 19 18V8.5z"/><path d="M14 3.5V8.5h5"/><path d="M8.5 12l1.2 4.5L12 13l2.3 3.5 1.2-4.5"/></svg><span>Eksportér som Word…</span></button>
+</div>
+  <section class="left">
+    <div class="tabbar"><div class="tabs seg" role="tablist" aria-label="Dele af dokumentet">
+      <button data-tab="body" class="on">Tekst</button>
+      <button data-tab="look">Udseende</button>
+      <button data-tab="info">Info</button>
+      <button data-tab="files">Filer</button>
+      <button data-tab="form">Formular</button>
+      <button data-tab="check">Tjek</button>
+      <button data-tab="style">Stil</button>
+      <button data-tab="source">Kilde</button>
+    </div></div>
+    <div class="pane" id="tab-body"><div id="ed-body" class="ed"></div></div>
+    <div class="pane panel" id="tab-look" hidden></div>
+    <div class="pane panel" id="tab-check" hidden></div>
+    <div class="pane" id="tab-style" hidden><div id="ed-style" class="ed"></div></div>
+    <div class="pane panel" id="tab-info" hidden></div>
+    <div class="pane panel" id="tab-files" hidden></div>
+    <div class="pane panel" id="tab-form" hidden></div>
+    <div class="pane" id="tab-source" hidden><div id="ed-source" class="ed"></div></div>
+    <footer class="status">
+      <span id="problems-wrap" hidden><button id="btn-problems" class="link">⚠︎ <span id="problems-count">0</span></button></span>
+      <span id="stat"></span>
+      <span class="spacer"></span>
+      <span class="credit">Sættes op af <a href="https://github.com/portable-markdown/pmd-rs" target="_blank" rel="noopener">pmd-rs</a> · alt kører lokalt</span>
+    </footer>
+    <ul id="problems"></ul>
+  </section>
+  <section class="right" id="preview" aria-label="Sidevisning">
+    <div id="formbar" class="formbar" hidden>Udfyld felterne direkte på siden. Svarene gemmes i filen, når du trykker <b>Gem</b>.</div>
+    <div id="pages"></div>
+  </section>
+</main>
+<div id="toast" role="status"></div>
+<div class="dropzone">Slip filen for at åbne den</div>
+<script>window.__PMD_ASSETS = /*ASSETS*/;</script>
+<script>/*JS*/</script>
+</body>
+</html>
