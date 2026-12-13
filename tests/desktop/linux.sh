@@ -7,7 +7,9 @@ mkdir -p "$out"
 work="${RUNNER_TEMP:-/tmp}/pmdtest"; mkdir -p "$work"
 doc="$work/faktura.pmd"; cp "$fixture" "$doc"
 before=$(sha1sum "$doc" | cut -d' ' -f1)
-export DISPLAY=:99 NO_AT_BRIDGE=1
+# GTK 4 dialogs (zenity on newer distributions) look for a desktop portal over
+# D-Bus; a bare test machine has neither, so use a session bus and no portal.
+export DISPLAY=:99 NO_AT_BRIDGE=1 GDK_DEBUG=no-portals
 Xvfb :99 -screen 0 1400x900x24 >/dev/null 2>&1 &
 xvfb=$!
 sleep 2
@@ -15,7 +17,7 @@ shot() { import -window root "$out/$1.png"; }
 json=()
 res() { json+=("\"$1\": $2"); }
 
-"$bin" "$doc" > "$out/app.log" 2>&1 &
+dbus-run-session -- "$bin" "$doc" > "$out/app.log" 2>&1 &
 pid=$!
 sleep 20
 if kill -0 $pid 2>/dev/null; then res running true; else res running false; fi

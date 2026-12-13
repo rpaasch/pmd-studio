@@ -81,11 +81,19 @@ Keys "{ENTER}"
 Start-Sleep -Seconds 6
 Shot "05-efter-pdf"
 $results.pdf = $false
+# What a portable program leaves behind: files next to the .exe, and folders
+# in the user's profile named after it.
+
 if (Test-Path $pdf) { $results.pdf = ([System.IO.File]::ReadAllBytes($pdf)[0..3] -join ",") -eq "37,80,68,70" }
 if (Test-Path $pdf) { Copy-Item $pdf $Out }
 Copy-Item $doc (Join-Path $Out "faktura-efter-gem.pmd")
 
 $p.Refresh(); $results.still_running = -not $p.HasExited
 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 2
+$exeDir = Split-Path $Exe
+$results.next_to_exe = @(Get-ChildItem -Force $exeDir | ForEach-Object { $_.Name })
+$results.in_profile = @(Get-ChildItem -Force -Directory $env:LOCALAPPDATA, $env:APPDATA -ErrorAction SilentlyContinue |
+  Where-Object { $_.Name -match "pmd|neutralino|webview" } | ForEach-Object { $_.FullName })
 $results | ConvertTo-Json | Tee-Object -FilePath (Join-Path $Out "results.json")
 if (-not ($results.saved -and $results.pdf)) { exit 1 }

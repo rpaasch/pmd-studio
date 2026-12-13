@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="text/x-pmd">
+    <comment>Portable Markdown</comment>
+    <comment xml:lang="da">Portable Markdown-dokument</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.pmd" weight="60"/>
+    <magic priority="60"><match type="string" offset="0" value="%PMD-"/></magic>
+    <icon name="pmd-studio"/>
+  </mime-type>
+</mime-info>

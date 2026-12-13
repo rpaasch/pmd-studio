@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dk.paasch.pmdstudio</id>
+  <name>PMD Studio</name>
+  <summary>Editor for Portable Markdown documents</summary>
+  <summary xml:lang="da">Editor til Portable Markdown-dokumenter</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="dk.paasch"><name>Rasmus Paasch</name></developer>
+  <description>
+    <p>Write Markdown and see fixed, print-ready pages beside it. Templates, appearance menus,
+    page numbers, a table of contents that keeps itself up to date, forms, Danish hyphenation,
+    accessible PDF (PDF/UA) and Word export. Everything runs locally.</p>
+  </description>
+  <launchable type="desktop-id">pmd-studio.desktop</launchable>
+  <url type="homepage">https://github.com/rpaasch/pmd-studio</url>
+  <provides><mediatype>text/x-pmd</mediatype></provides>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="@VERSION@" date="@DATE@"/></releases>
+</component>

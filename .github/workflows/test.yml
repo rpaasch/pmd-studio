@@ -24,6 +24,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Værktøj til .rpm
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm
       - name: Byg webapp, desktop-programmer og pakker
         run: bash scripts/build-all.sh
       - name: CommonMark-test (652 eksempler gennem Markdown, orddeling, Word og PDF)
@@ -34,6 +36,8 @@ jobs:
           name: pakker
           path: |
             out/*.zip
+            out/*.deb
+            out/*.rpm
             out/PMD Studio.html
       - uses: actions/upload-artifact@v4
         with:
@@ -41,7 +45,7 @@ jobs:
           path: pmd-apple/PMDStudio/Resources/pmd-studio.html
 
   linux:
-    name: Test på Linux
+    name: Test på Linux (installeret fra .deb)
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -49,13 +53,45 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: pakker, path: pkg }
-      - name: Systemets browsermotor, fil-dialoger og en virtuel skærm
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libwebkit2gtk-4.1-0 zenity xvfb xdotool imagemagick
-      - run: unzip -q pkg/PMD-Studio-Linux.zip -d app
-      - run: bash tests/desktop/linux.sh "$PWD/app/pmd-studio" "$PWD/tests/fixtures/faktura.pmd" "$PWD/result"
+      - name: Installér .deb-pakken (henter selv WebKit og zenity)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ./pkg/pmd-studio_*_amd64.deb xvfb xdotool imagemagick dbus
+          dpkg -s pmd-studio | grep -E "Status|Version"
+          gio info -a standard::content-type tests/fixtures/faktura.pmd | tail -1
+      - run: bash tests/desktop/linux.sh /usr/bin/pmd-studio "$PWD/tests/fixtures/faktura.pmd" "$PWD/result"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: resultat-linux, path: result }
+
+  rpm:
+    name: Installér .rpm på ${{ matrix.distro }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: Fedora
+            image: fedora:latest
+            install: dnf install -y
+          - distro: openSUSE
+            image: opensuse/tumbleweed
+            install: zypper --non-interactive install --allow-unsigned-rpm
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: pakker, path: pkg }
+      - name: Installér og tjek
+        run: |
+          ${{ matrix.install }} ./pkg/pmd-studio-*.x86_64.rpm
+          rpm -q pmd-studio
+          rpm -V pmd-studio && echo "Filerne er intakte"
+          test -x /usr/bin/pmd-studio
+          ls /usr/share/applications/pmd-studio.desktop /usr/share/mime/packages/pmd-studio.xml /usr/share/icons/hicolor/512x512/apps/pmd-studio.png
+          ldconfig -p | grep -q libwebkit2gtk-4.1.so.0 && echo "WebKitGTK er installeret"
+          { command -v zenity || command -v kdialog; } && echo "Fil-dialoger er installeret"
 
   windows:
     name: Test på Windows

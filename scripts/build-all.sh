@@ -21,3 +21,8 @@ npx neu build --release --embed-resources
 cd "$root"
 node scripts/icons.mjs
 bash scripts/package.sh
+if command -v rpmbuild >/dev/null && command -v dpkg-deb >/dev/null; then
+  bash scripts/linux-packages.sh
+else
+  echo "Springer .deb og .rpm over: kræver dpkg-deb og rpmbuild"
+fi
