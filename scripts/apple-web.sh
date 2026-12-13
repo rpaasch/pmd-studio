@@ -21,7 +21,7 @@ team="${PMD_TEAM_ID:-}"
 if [ -z "$team" ] && command -v security >/dev/null; then
   for kind in "Apple Development" "Apple Distribution"; do
     team=$(security find-certificate -c "$kind" -p 2>/dev/null | openssl x509 -noout -subject -nameopt multiline 2>/dev/null \
-      | sed -n 's/^ *organizationalUnitName *= *\([A-Z0-9]\{10\}\)$/\1/p' | head -1)
+      | sed -n 's/^ *organizationalUnitName *= *\([A-Z0-9]\{10\}\)$/\1/p' | head -1 || true)
     [ -n "$team" ] && break
   done
 fi
@@ -45,6 +45,7 @@ if command -v node >/dev/null && command -v npm >/dev/null; then
   (cd "$root/pmd-studio" && node build.js >/dev/null)
   cp "$root/pmd-studio/dist/pmd-studio.html" "$dest"
 else
-  echo "Node mangler; henter webappen fra den seneste udgivelse …"
-  curl -fsSL -o "$dest" https://github.com/rpaasch/pmd-studio/releases/latest/download/PMD-Studio.html
+  # Releases before 1.0 are pre-releases, which /releases/latest leaves out.
+  echo "Node mangler; henter webappen fra udgivelsen v$(tr -d '[:space:]' < "$root/VERSION") …"
+  curl -fsSL -o "$dest" "https://github.com/rpaasch/pmd-studio/releases/download/v$(tr -d '[:space:]' < "$root/VERSION")/PMD-Studio.html"
 fi
