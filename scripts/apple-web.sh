@@ -13,8 +13,26 @@ dest="$root/pmd-apple/PMDStudio/Resources/pmd-studio.html"
 mkdir -p "$(dirname "$dest")"
 
 build="${PMD_BUILD_NUMBER:-$(git -C "$root" rev-list --count HEAD 2>/dev/null || echo 1)}"
-printf '// Made by scripts/apple-web.sh from VERSION. Do not edit.\nMARKETING_VERSION = %s\nCURRENT_PROJECT_VERSION = %s\n' \
-  "$(tr -d '[:space:]' < "$root/VERSION")" "$build" > "$root/pmd-apple/Version.xcconfig"
+
+# Team ID for signing. Never stored in the repository: taken from PMD_TEAM_ID,
+# or from the Apple Development/Distribution certificate in this Mac's
+# keychain (its OU field), and written only to the ignored Version.xcconfig.
+team="${PMD_TEAM_ID:-}"
+if [ -z "$team" ] && command -v security >/dev/null; then
+  for kind in "Apple Development" "Apple Distribution"; do
+    team=$(security find-certificate -c "$kind" -p 2>/dev/null | openssl x509 -noout -subject -nameopt multiline 2>/dev/null \
+      | sed -n 's/^ *organizationalUnitName *= *\([A-Z0-9]\{10\}\)$/\1/p' | head -1)
+    [ -n "$team" ] && break
+  done
+fi
+
+{
+  echo "// Made by scripts/apple-web.sh. Local only, not in git."
+  echo "MARKETING_VERSION = $(tr -d '[:space:]' < "$root/VERSION")"
+  echo "CURRENT_PROJECT_VERSION = $build"
+  if [ -n "$team" ]; then echo "DEVELOPMENT_TEAM = $team"; fi
+} > "$root/pmd-apple/Version.xcconfig"
+[ -n "$team" ] || echo "Fandt intet udviklercertifikat: vælg dit team i Xcode under Signing & Capabilities." >&2
 
 if [ -f "$dest" ] && [ -z "$(find "$root/pmd-studio/src" "$root/pmd-tools/src" -newer "$dest" -type f | head -1)" ]; then
   exit 0

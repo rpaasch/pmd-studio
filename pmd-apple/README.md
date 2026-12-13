@@ -11,11 +11,10 @@ kan åbnes og konverteres.
 ```sh
 brew install xcodegen
 cd pmd-apple
-PMD_TEAM_ID=ABCDE12345 xcodegen     # dit team-ID fra developer.apple.com → Membership
-open PMDStudio.xcodeproj
+xcodegen && open PMDStudio.xcodeproj
 ```
 
-`xcodegen` bygger selv webappen ind i projektet (med Node, ellers hentes den fra den seneste udgivelse) og sætter versionen fra `VERSION` og et build-nummer, der altid stiger. Vælg din iPhone, iPad eller "My Mac", og tryk ▶︎. Kræver Xcode 26 eller nyere. Til iOS 27 (fx iPhone Duo) skal det være Xcode 27.
+`xcodegen` bygger selv webappen ind i projektet (med Node, ellers hentes den fra den seneste udgivelse) og sætter versionen fra `VERSION` og et build-nummer, der altid stiger. Dit team-ID læses fra udviklercertifikatet i nøgleringen og skrives kun i den lokale `Version.xcconfig`, som git ignorerer. Det kommer aldrig i repository'et. Vælg din iPhone, iPad eller "My Mac", og tryk ▶︎. Kræver Xcode 26 eller nyere. Til iOS 27 (fx iPhone Duo) skal det være Xcode 27.
 
 ## Sådan hænger det sammen
 
@@ -48,7 +47,7 @@ Kræver Apple Developer Program.
    | `APP_STORE_CONNECT_KEY_ID` | Nøglens ID |
    | `APP_STORE_CONNECT_ISSUER_ID` | Issuer ID (øverst på API-siden) |
    | `APP_STORE_CONNECT_KEY` | Hele indholdet af `.p8`-filen |
-   | `APPLE_TEAM_ID` | Dit team-ID |
+   | `APPLE_TEAM_ID` | Dit team-ID. Hemmeligheder er ikke synlige for andre, heller ikke i et offentligt repository |
 
 **Hver gang:** *Actions* → **Byg og test** → **Run workflow** med flueben ved *Send til TestFlight*. Efter 5–30 minutter ligger buildet i TestFlight-appen.
 

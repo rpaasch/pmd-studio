@@ -327,7 +327,7 @@ jobs:
           done
           mkdir -p "$RUNNER_TEMP/keys"
           printf '%s\n' "$KEY" > "$RUNNER_TEMP/keys/AuthKey_$KEY_ID.p8"
-      - run: brew install xcodegen xcbeautify && PMD_TEAM_ID="$TEAM_ID" xcodegen generate && cat Version.xcconfig
+      - run: brew install xcodegen xcbeautify && PMD_TEAM_ID="$TEAM_ID" xcodegen generate && grep -v DEVELOPMENT_TEAM Version.xcconfig
       - name: Arkivér og send til TestFlight
         run: |
           auth=(-allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$KEY_ID.p8"
