@@ -400,3 +400,6 @@ body.drop .dropzone { display: grid; }
 /* Inside a native document app the shell opens and saves the file. */
 body.host-doc #btn-open, body.host-doc #btn-save, body.host-doc #btn-saveas, body.host-doc #btn-saveas + hr { display: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+/* The document app shows the file name in its own title bar. */
+body.host-doc .docname { display: none; }
+body.host-doc .docsub { font-size: 12px; }

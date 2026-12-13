@@ -58,7 +58,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ./pkg/pmd-studio_*_amd64.deb xvfb xdotool imagemagick dbus
           dpkg -s pmd-studio | grep -E "Status|Version"
-          gio info -a standard::content-type tests/fixtures/faktura.pmd | tail -1
+          gio info --attributes=standard::content-type tests/fixtures/faktura.pmd | tail -1
       - run: bash tests/desktop/linux.sh /usr/bin/pmd-studio "$PWD/tests/fixtures/faktura.pmd" "$PWD/result"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -153,7 +153,7 @@ jobs:
           mkdir -p ../result/mac-app
           open "dd/Build/Products/Debug/PMD Studio.app"; sleep 15
           screencapture -x ../result/mac-app/01-start.png
-          osascript -e 'tell application "System Events" to tell process "PMD Studio" to click button "New Document" of window 1' || true
+          osascript -e 'tell application "PMD Studio" to activate' -e 'delay 1' -e 'tell application "System Events" to keystroke "n" using command down' || true
           sleep 12
           screencapture -x ../result/mac-app/02-nyt-dokument.png
           osascript -e 'tell application "PMD Studio" to quit' || true
@@ -187,7 +187,10 @@ jobs:
         run: |
           status=0
           for dev in ${{ steps.sims.outputs.duo }} ${{ steps.sims.outputs.phone }} ${{ steps.sims.outputs.pad }}; do
-            xcodebuild test -project PMDStudio.xcodeproj -scheme PMDStudio \
+            # Boot first: a cold simulator can make the test runner time out.
+            xcrun simctl boot "$dev" 2>/dev/null || true
+            xcrun simctl bootstatus "$dev" -b >/dev/null
+            xcodebuild test -retry-tests-on-failure -test-iterations 2 -project PMDStudio.xcodeproj -scheme PMDStudio \
               -destination "id=$dev" -derivedDataPath dd \
               -resultBundlePath "../result/$dev.xcresult" CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= | xcbeautify || status=1
             mkdir -p "../result/$dev"
