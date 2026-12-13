@@ -45,14 +45,20 @@ shot 03-gemt
 after=$(shasum "$doc" | cut -d' ' -f1)
 if [ "$before" != "$after" ] && grep -q "Testet paa Mac" "$doc"; then res saved true; else res saved false; fi
 
-# ⌘P: the save panel opens in the document's folder with the name filled in.
+# ⌘P: macOS shows the save panel from a separate osascript process. It
+# should hold just the file name; Return saves it in Documents.
+rm -f "$HOME/Documents/faktura.pdf"
 osascript -e 'tell application "System Events" to keystroke "p" using command down' 2>>"$out/osa.err"
-sleep 6
+for i in $(seq 1 30); do pgrep -x osascript >/dev/null && break; sleep 1; done
+sleep 3
 shot 04-gem-panel
-osascript -e 'tell application "System Events" to keystroke return' 2>>"$out/osa.err"
+name=$(osascript -e 'tell application "System Events" to tell process "osascript" to get value of text field 1 of window 1' 2>>"$out/osa.err")
+echo "navnefelt: $name" | tee -a "$out/osa.err"
+case "$name" in */*) res name_ok false ;; "") res name_ok false ;; *) res name_ok true ;; esac
+osascript -e 'tell application "System Events" to tell process "osascript" to set frontmost to true' -e 'delay 0.5' -e 'tell application "System Events" to keystroke return' 2>>"$out/osa.err"
 sleep 6
 shot 05-efter-pdf
-pdf="$work/faktura.pdf"
+pdf="$HOME/Documents/faktura.pdf"
 if [ -f "$pdf" ] && head -c 4 "$pdf" | grep -q "%PDF"; then res pdf true; cp "$pdf" "$out/faktura-mac.pdf"; else res pdf false; fi
 cp "$doc" "$out/faktura-efter-gem.pmd"
 

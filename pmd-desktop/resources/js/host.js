@@ -14,6 +14,9 @@
   // Full path for a suggested file name, in the folder last used (or Documents),
   // so the dialog opens there with the name filled in.
   async function suggest(name) {
+    // macOS draws the dialog with AppleScript, which takes either a folder or
+    // a name, and would put a whole path into the name field.
+    if (window.NL_OS === "Darwin") return name;
     let dir = lastDir;
     if (!dir) { try { dir = await Neutralino.os.getPath("documents"); } catch { dir = ""; } }
     return dir ? dir + sep + name : name;
@@ -47,7 +50,7 @@
     async save({ ref, name, text, as }) {
       let path = ref;
       if (!path || as) {
-        const def = path ? path : await suggest(name);
+        const def = path && window.NL_OS !== "Darwin" ? path : await suggest(name);
         path = await dialog(async () => Neutralino.os.showSaveDialog("Gem dokument", {
           defaultPath: def, filters: [{ name: "Portable Markdown", extensions: ["pmd"] }],
         }));

@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# Always bash with pipefail, so a failing command in a pipe fails the step.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build:
     name: Byg alt (Linux)
@@ -87,7 +92,7 @@ jobs:
   xcode:
     name: Xcode – Mac, iPhone Duo og iPad
     needs: build
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 60
     defaults:
       run:
@@ -106,37 +111,69 @@ jobs:
         run: |
           xcodebuild build -project PMDStudio.xcodeproj -scheme PMDStudio -destination 'platform=macOS' \
             -derivedDataPath dd CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= | xcbeautify || exit ${PIPESTATUS[0]}
-      - name: Start Mac-appen og tag et skærmbillede
+      - name: Start Mac-appen, opret et dokument og tag skærmbilleder
         continue-on-error: true
         run: |
           mkdir -p ../result/mac-app
           open "dd/Build/Products/Debug/PMD Studio.app"; sleep 15
           screencapture -x ../result/mac-app/01-start.png
-      - name: UI-test på iPhone Duo, en almindelig iPhone og iPad
+          osascript -e 'tell application "System Events" to tell process "PMD Studio" to click button "New Document" of window 1' || true
+          sleep 12
+          screencapture -x ../result/mac-app/02-nyt-dokument.png
+          osascript -e 'tell application "PMD Studio" to quit' || true
+      - name: Vælg simulatorer
+        id: sims
         run: |
           mkdir -p ../result
-          pick() { xcrun simctl list devices available | grep -E "$1" | head -1 | sed -E 's/^ *//; s/ \([0-9A-F-]{36}\).*//' || true; }
-          duo="$(pick 'iPhone Duo')"; phone="$(pick 'iPhone [0-9]+ Pro \(')"; pad="$(pick 'iPad Air')"
-          echo "Duo: ${duo:-findes ikke i denne Xcode} | iPhone: $phone | iPad: $pad" | tee -a ../result/devices.txt
+          # "Name (UDID) (state)" -> UDID for the first available match.
+          udid() { xcrun simctl list devices available | grep -E "$1" | head -1 | grep -oE '[0-9A-F-]{36}' || true; }
+          name() { xcrun simctl list devices available | grep -E "$1" | head -1 | sed -E 's/^ *//; s/ \([0-9A-F-]{36}\).*//' || true; }
+          {
+            echo "duo=$(udid 'iPhone Duo')"; echo "duo_name=$(name 'iPhone Duo')"
+            echo "phone=$(udid 'iPhone [0-9]+ Pro \(')"; echo "phone_name=$(name 'iPhone [0-9]+ Pro \(')"
+            echo "pad=$(udid 'iPad Air')"; echo "pad_name=$(name 'iPad Air')"
+          } | tee -a "$GITHUB_OUTPUT" ../result/devices.txt
+      - name: Start appen direkte i simulatoren (uden UI-test)
+        continue-on-error: true
+        run: |
+          app="dd/Build/Products/Debug-iphonesimulator/PMD Studio.app"
+          xcodebuild build -project PMDStudio.xcodeproj -scheme PMDStudio -destination "id=${{ steps.sims.outputs.phone }}" \
+            -derivedDataPath dd CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= | xcbeautify
+          for dev in ${{ steps.sims.outputs.duo }} ${{ steps.sims.outputs.phone }}; do
+            xcrun simctl boot "$dev" || true
+            xcrun simctl bootstatus "$dev" -b
+            xcrun simctl install "$dev" "$app"
+            xcrun simctl launch "$dev" dk.paasch.pmdstudio | tee "../result/launch-$dev.txt"
+            sleep 12
+            xcrun simctl io "$dev" screenshot "../result/launch-$dev.png"
+          done
+      - name: UI-test på iPhone Duo, en almindelig iPhone og iPad
+        run: |
           status=0
-          for dev in "$duo" "$phone" "$pad"; do
-            [ -n "$dev" ] || continue
-            slug=$(echo "$dev" | tr ' ' '-' | tr -cd '[:alnum:]-')
+          for dev in ${{ steps.sims.outputs.duo }} ${{ steps.sims.outputs.phone }} ${{ steps.sims.outputs.pad }}; do
             xcodebuild test -project PMDStudio.xcodeproj -scheme PMDStudio \
-              -destination "platform=iOS Simulator,name=$dev" -derivedDataPath dd \
-              -resultBundlePath "../result/$slug.xcresult" CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= | xcbeautify || status=1
-            mkdir -p "../result/$slug"
-            xcrun xcresulttool export attachments --path "../result/$slug.xcresult" --output-path "../result/$slug" || true
+              -destination "id=$dev" -derivedDataPath dd \
+              -resultBundlePath "../result/$dev.xcresult" CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= | xcbeautify || status=1
+            mkdir -p "../result/$dev"
+            xcrun xcresulttool export attachments --path "../result/$dev.xcresult" --output-path "../result/$dev" || true
           done
           exit $status
+      - name: Nedbrudsrapporter fra simulatorerne
+        if: always()
+        run: |
+          mkdir -p ../result/crash
+          find ~/Library/Logs/DiagnosticReports -name '*PMD*' -newer PMDStudio.xcodeproj -exec cp {} ../result/crash/ \; 2>/dev/null || true
+          ls ../result/crash
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: resultat-xcode
           path: |
             result/**/*.png
+            result/**/*.mp4
             result/**/*.json
-            result/devices.txt
+            result/**/*.txt
+            result/crash
             simulators.txt
 
   pdfua:

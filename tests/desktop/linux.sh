@@ -7,7 +7,7 @@ mkdir -p "$out"
 work="${RUNNER_TEMP:-/tmp}/pmdtest"; mkdir -p "$work"
 doc="$work/faktura.pmd"; cp "$fixture" "$doc"
 before=$(sha1sum "$doc" | cut -d' ' -f1)
-export DISPLAY=:99
+export DISPLAY=:99 NO_AT_BRIDGE=1
 Xvfb :99 -screen 0 1400x900x24 >/dev/null 2>&1 &
 xvfb=$!
 sleep 2
@@ -28,8 +28,12 @@ shot 02-gemt
 after=$(sha1sum "$doc" | cut -d' ' -f1)
 if [ "$before" != "$after" ] && grep -q "Testet paa Linux" "$doc"; then res saved true; else res saved false; fi
 
-xdotool key ctrl+p; sleep 6
+xdotool key ctrl+p
+# zenity can take a while to start on a fresh machine; wait for its window.
+if win=$(timeout 40 xdotool search --sync --name "Gem en kopi" | head -1); then res dialog true; else res dialog false; fi
+sleep 1
 shot 03-gem-dialog
+[ -n "${win:-}" ] && xdotool windowactivate --sync "$win" 2>/dev/null; xdotool windowfocus "${win:-0}" 2>/dev/null
 xdotool key ctrl+a; xdotool type --delay 30 "$work/faktura-linux.pdf"; xdotool key Return; sleep 5
 shot 04-efter-pdf
 pdf="$work/faktura-linux.pdf"
