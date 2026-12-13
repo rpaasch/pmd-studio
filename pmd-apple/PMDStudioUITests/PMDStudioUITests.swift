@@ -34,6 +34,12 @@ final class PMDStudioUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", labels)).firstMatch
     }
 
+    /// WebKit hands the HTML id to XCUITest as the element's identifier, which
+    /// stays the same whether a button shows its text or only its icon.
+    private func byID(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any)[id]
+    }
+
     func testNewLetterFromTemplate() throws {
         let app = XCUIApplication()
         app.launch()
@@ -41,7 +47,9 @@ final class PMDStudioUITests: XCTestCase {
         shot(app, "01 Dokumentvælger")
 
         XCTAssertTrue(createDocument(app), "Fandt ingen knap til at oprette et dokument")
-        XCTAssertTrue(element(app, ["Ny", "Nyt dokument fra en skabelon"]).waitForExistence(timeout: 40), "Editoren kom ikke frem")
+        let editorUp = byID(app, "btn-new").waitForExistence(timeout: 40)
+            || element(app, ["Ny", "Nyt dokument fra en skabelon"]).waitForExistence(timeout: 5)
+        XCTAssertTrue(editorUp, "Editoren kom ikke frem")
         sleep(4)
         shot(app, "02 Nyt dokument med skabeloner")
 
@@ -51,7 +59,9 @@ final class PMDStudioUITests: XCTestCase {
         sleep(4)
         shot(app, "03 Brev i editoren")
 
-        let pages = element(app, ["Sider", "Skift mellem editor og visning"])
+        // On a wide screen text and pages sit side by side and there is no
+        // button to switch between them.
+        let pages = byID(app, "btn-view")
         if pages.waitForExistence(timeout: 5), pages.isHittable {
             pages.tap()
             sleep(3)
@@ -61,12 +71,23 @@ final class PMDStudioUITests: XCTestCase {
         }
 
         XCUIDevice.shared.orientation = .landscapeLeft
-        sleep(4)
+        sleep(6)
         shot(app, "05 Liggende")
+        // The whole screen as well: shows whether the app turned or only the
+        // picture of it did.
+        let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screen.name = "05b Liggende hele skaermen"
+        screen.lifetime = .keepAlways
+        add(screen)
+        let frame = app.windows.firstMatch.frame
+        let wide = XCTAttachment(string: "Vinduets ramme liggende: \(frame)")
+        wide.name = "05c Vinduets ramme"
+        wide.lifetime = .keepAlways
+        add(wide)
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
 
-        let share = element(app, ["Del", "Gem som, PDF og Word"])
+        let share = byID(app, "btn-share").exists ? byID(app, "btn-share") : element(app, ["Del", "Gem som, PDF og Word"])
         XCTAssertTrue(share.waitForExistence(timeout: 5), "Del-knappen blev ikke fundet")
         if share.exists {
             share.tap()

@@ -149,12 +149,21 @@ jobs:
       - name: Start Mac-appen og opret et dokument med ⌘N
         run: |
           mkdir -p ../result
-          open "dd/Build/Products/Debug/PMD Studio.app"; sleep 15
-          screencapture -x ../result/01-start.png
-          osascript -e 'tell application "PMD Studio" to activate' -e 'delay 1' -e 'tell application "System Events" to keystroke "n" using command down'
-          sleep 12; screencapture -x ../result/02-nyt-dokument-12s.png
-          sleep 20; screencapture -x ../result/03-nyt-dokument-32s.png
-          osascript -e 'tell application "PMD Studio" to quit' || true
+          run() { # $1 = app, $2 = name for the screenshots
+            open "$1"; sleep 15
+            screencapture -x "../result/$2-01-start.png"
+            osascript -e 'tell application "PMD Studio" to activate' -e 'delay 1' -e 'tell application "System Events" to keystroke "n" using command down'
+            sleep 12; screencapture -x "../result/$2-02-nyt-dokument-12s.png"
+            sleep 20; screencapture -x "../result/$2-03-nyt-dokument-32s.png"
+            osascript -e 'tell application "PMD Studio" to quit' || true; sleep 3; pkill -x "PMD Studio" || true
+          }
+          run "dd/Build/Products/Debug/PMD Studio.app" med-sandkasse
+          # The same app without the sandbox, to tell a sandbox problem from others.
+          xcodebuild build -project PMDStudio.xcodeproj -scheme PMDStudio -destination 'platform=macOS' \
+            -derivedDataPath dd-nosandbox CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= ENABLE_APP_SANDBOX=NO | xcbeautify
+          run "dd-nosandbox/Build/Products/Debug/PMD Studio.app" uden-sandkasse
+          log show --last 5m --predicate 'process CONTAINS "PMD Studio" OR process CONTAINS "WebContent" OR process CONTAINS "GPU"' --style compact 2>/dev/null \
+            | grep -iE "sandbox|deny|error|fail" | tail -80 > ../result/log.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -219,8 +228,9 @@ jobs:
           for t in json.load(open("manifest.json")):
               for a in t["attachments"]:
                   n = a["suggestedHumanReadableName"].split("_0_")[0]
-                  if a["exportedFileName"].endswith(".png") and re.match(r"\d\d ", n):
-                      os.replace(a["exportedFileName"], re.sub(r"[^\w -]", "", n) + ".png")
+                  ext = os.path.splitext(a["exportedFileName"])[1]
+                  if ext in (".png", ".txt") and re.match(r"\d\d", n):
+                      os.replace(a["exportedFileName"], re.sub(r"[^\w -]", "", n) + ext)
           PY
           ) || true
           mkdir -p ../result/crash
@@ -231,6 +241,7 @@ jobs:
           name: resultat-${{ matrix.device }}
           path: |
             result/shots/*.png
+            result/shots/0*.txt
             result/shots/*.mp4
             result/*.txt
             result/crash
