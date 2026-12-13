@@ -28,7 +28,7 @@ targets:
         "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
         "ENABLE_APP_SANDBOX[sdk=macosx*]": YES
         "ENABLE_USER_SELECTED_FILES[sdk=macosx*]": readwrite
-        "ENABLE_OUTGOING_NETWORK_CONNECTIONS[sdk=macosx*]": NO
+        "ENABLE_OUTGOING_NETWORK_CONNECTIONS[sdk=macosx*]": YES   # WebKit needs it in the sandbox, even for local pages
         INFOPLIST_KEY_CFBundleDisplayName: PMD Studio
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         INFOPLIST_KEY_UISupportsDocumentBrowser: YES
@@ -49,6 +49,8 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [net.daringfireball.markdown]
+        UISupportedInterfaceOrientations~iphone: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: dk.paasch.pmd
             UTTypeDescription: Portable Markdown

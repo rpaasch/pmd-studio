@@ -1211,7 +1211,10 @@ async function exportPDF() {
     console.warn("PDF-efterbehandling fejlede; bruger PDF'en som den er", e);
   }
   const saved = await deliver(bytes, S.name.replace(/\.pmd$/i, "") + ".pdf", "application/pdf");
-  if (saved && fieldsOf(pmdCheck.json()).length) toast("PDF'en har felter, der kan udfyldes i Adobe Reader, Preview, Edge og på iPhone. Svarene kan samles under Formular.");
+  if (!saved) return;
+  const where = typeof saved === "string" ? saved : "PDF'en";
+  if (fieldsOf(pmdCheck.json()).length) toast(`Gemt: ${where}. Felterne kan udfyldes i Adobe Reader, Preview, Edge og på iPhone, og svarene kan samles under Formular.`);
+  else toast("Gemt: " + where);
 }
 
 function help() {

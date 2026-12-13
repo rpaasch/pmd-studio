@@ -334,7 +334,7 @@ dialog.modal:has(.tpl) { max-width: min(980px, 94vw); }
 .altdlg details li { margin: 3px 0; }
 
 /* Template gallery, like the chooser in Pages. */
-.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 16px; max-height: 70vh; overflow: auto; padding: 6px 4px; }
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, calc(50% - 8px)), 1fr)); gap: 18px 16px; max-height: 70vh; overflow: auto; padding: 6px 4px; }
 .tpl-card { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; padding: 6px; white-space: normal;
             border-radius: 10px; background: none; box-shadow: none; }
 .tpl-card:hover { background: none; }
@@ -400,6 +400,12 @@ body.drop .dropzone { display: grid; }
 /* Inside a native document app the shell opens and saves the file. */
 body.host-doc #btn-open, body.host-doc #btn-save, body.host-doc #btn-saveas, body.host-doc #btn-saveas + hr { display: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
-/* The document app shows the file name in its own title bar. */
-body.host-doc .docname { display: none; }
-body.host-doc .docsub { font-size: 12px; }
+/* The desktop programs and the document app show the file name in their own
+   title bar, so the toolbar keeps only the page count or "Redigeret". */
+body.host .docname { display: none; }
+body.host .docsub { font-size: 12px; }
+@media (max-width: 600px) {
+  dialog.modal { padding: 16px 14px; max-width: calc(100vw - 16px); margin-top: 40px; }
+  .tpl-grid { gap: 14px 10px; }
+  .tpl-card small { display: none; }
+}

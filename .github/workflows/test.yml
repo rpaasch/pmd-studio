@@ -59,7 +59,9 @@ jobs:
           sudo apt-get install -y -qq ./pkg/pmd-studio_*_amd64.deb xvfb xdotool imagemagick dbus
           dpkg -s pmd-studio | grep -E "Status|Version"
           gio info --attributes=standard::content-type tests/fixtures/faktura.pmd | tail -1
-      - run: bash tests/desktop/linux.sh /usr/bin/pmd-studio "$PWD/tests/fixtures/faktura.pmd" "$PWD/result"
+      - env:
+          GSK_RENDERER: cairo   # GTK 4 without a graphics card in the virtual display
+        run: bash tests/desktop/linux.sh /usr/bin/pmd-studio "$PWD/tests/fixtures/faktura.pmd" "$PWD/result"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: resultat-linux, path: result }
@@ -125,95 +127,113 @@ jobs:
         if: always()
         with: { name: resultat-mac, path: result }
 
-  xcode:
-    name: Xcode – Mac, iPhone Duo og iPad
+  xcode-mac:
+    name: Xcode – Mac-appen
     needs: build
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 30
     defaults:
       run:
+        shell: bash
         working-directory: pmd-apple
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: apple-web, path: pmd-apple/PMDStudio/Resources }
-      - name: Xcode-version og simulatorer
-        run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1)"
-          xcodebuild -version
-          xcrun simctl list devices available | tee ../simulators.txt
-      - run: brew install xcodegen xcbeautify && xcodegen generate
+      - run: brew install xcodegen xcbeautify && xcodegen generate && xcodebuild -version
       - name: Byg Mac-appen
         run: |
           xcodebuild build -project PMDStudio.xcodeproj -scheme PMDStudio -destination 'platform=macOS' \
-            -derivedDataPath dd CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= | xcbeautify || exit ${PIPESTATUS[0]}
-      - name: Start Mac-appen, opret et dokument og tag skærmbilleder
-        continue-on-error: true
-        run: |
-          mkdir -p ../result/mac-app
-          open "dd/Build/Products/Debug/PMD Studio.app"; sleep 15
-          screencapture -x ../result/mac-app/01-start.png
-          osascript -e 'tell application "PMD Studio" to activate' -e 'delay 1' -e 'tell application "System Events" to keystroke "n" using command down' || true
-          sleep 12
-          screencapture -x ../result/mac-app/02-nyt-dokument.png
-          osascript -e 'tell application "PMD Studio" to quit' || true
-      - name: Vælg simulatorer
-        id: sims
+            -derivedDataPath dd CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= | xcbeautify
+          codesign -d --entitlements - "dd/Build/Products/Debug/PMD Studio.app" 2>/dev/null | tee ../entitlements.txt
+      - name: Start Mac-appen og opret et dokument med ⌘N
         run: |
           mkdir -p ../result
-          # "Name (UDID) (state)" -> UDID for the first available match.
-          udid() { xcrun simctl list devices available | grep -E "$1" | head -1 | grep -oE '[0-9A-F-]{36}' || true; }
-          name() { xcrun simctl list devices available | grep -E "$1" | head -1 | sed -E 's/^ *//; s/ \([0-9A-F-]{36}\).*//' || true; }
-          {
-            echo "duo=$(udid 'iPhone Duo')"; echo "duo_name=$(name 'iPhone Duo')"
-            echo "phone=$(udid 'iPhone [0-9]+ Pro \(')"; echo "phone_name=$(name 'iPhone [0-9]+ Pro \(')"
-            echo "pad=$(udid 'iPad Air')"; echo "pad_name=$(name 'iPad Air')"
-          } | tee -a "$GITHUB_OUTPUT" ../result/devices.txt
-      - name: Start appen direkte i simulatoren (uden UI-test)
-        continue-on-error: true
-        run: |
-          app="dd/Build/Products/Debug-iphonesimulator/PMD Studio.app"
-          xcodebuild build -project PMDStudio.xcodeproj -scheme PMDStudio -destination "id=${{ steps.sims.outputs.phone }}" \
-            -derivedDataPath dd CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= | xcbeautify
-          for dev in ${{ steps.sims.outputs.duo }} ${{ steps.sims.outputs.phone }}; do
-            xcrun simctl boot "$dev" || true
-            xcrun simctl bootstatus "$dev" -b
-            xcrun simctl install "$dev" "$app"
-            xcrun simctl launch "$dev" dk.paasch.pmdstudio | tee "../result/launch-$dev.txt"
-            sleep 12
-            xcrun simctl io "$dev" screenshot "../result/launch-$dev.png"
-          done
-      - name: UI-test på iPhone Duo, en almindelig iPhone og iPad
-        run: |
-          status=0
-          for dev in ${{ steps.sims.outputs.duo }} ${{ steps.sims.outputs.phone }} ${{ steps.sims.outputs.pad }}; do
-            # Boot first: a cold simulator can make the test runner time out.
-            xcrun simctl boot "$dev" 2>/dev/null || true
-            xcrun simctl bootstatus "$dev" -b >/dev/null
-            xcodebuild test -retry-tests-on-failure -test-iterations 2 -project PMDStudio.xcodeproj -scheme PMDStudio \
-              -destination "id=$dev" -derivedDataPath dd \
-              -resultBundlePath "../result/$dev.xcresult" CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= | xcbeautify || status=1
-            mkdir -p "../result/$dev"
-            xcrun xcresulttool export attachments --path "../result/$dev.xcresult" --output-path "../result/$dev" || true
-          done
-          exit $status
-      - name: Nedbrudsrapporter fra simulatorerne
-        if: always()
-        run: |
-          mkdir -p ../result/crash
-          find ~/Library/Logs/DiagnosticReports -name '*PMD*' -newer PMDStudio.xcodeproj -exec cp {} ../result/crash/ \; 2>/dev/null || true
-          ls ../result/crash
+          open "dd/Build/Products/Debug/PMD Studio.app"; sleep 15
+          screencapture -x ../result/01-start.png
+          osascript -e 'tell application "PMD Studio" to activate' -e 'delay 1' -e 'tell application "System Events" to keystroke "n" using command down'
+          sleep 12; screencapture -x ../result/02-nyt-dokument-12s.png
+          sleep 20; screencapture -x ../result/03-nyt-dokument-32s.png
+          osascript -e 'tell application "PMD Studio" to quit' || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: resultat-xcode
+          name: resultat-xcode-mac
           path: |
-            result/**/*.png
-            result/**/*.mp4
-            result/**/*.json
-            result/**/*.txt
+            result
+            entitlements.txt
+
+  ios:
+    name: Xcode – ${{ matrix.device }}
+    needs: build
+    runs-on: xcode-27
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: iPhone Duo
+            match: 'iPhone Duo'
+          - device: iPhone
+            match: 'iPhone [0-9]+ Pro \('
+          - device: iPad
+            match: 'iPad Air'
+    defaults:
+      run:
+        shell: bash
+        working-directory: pmd-apple
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apple-web, path: pmd-apple/PMDStudio/Resources }
+      - run: brew install xcodegen xcbeautify && xcodegen generate
+      - name: Vælg og start simulatoren
+        id: sim
+        run: |
+          mkdir -p ../result
+          xcrun simctl list devices available > ../result/simulators.txt
+          line=$(grep -E "${{ matrix.match }}" ../result/simulators.txt | tail -1 || true)
+          udid=$(echo "$line" | grep -oE '[0-9A-F-]{36}' || true)
+          [ -n "$udid" ] || { echo "Ingen simulator matcher ${{ matrix.match }}"; exit 1; }
+          echo "$line" | tee ../result/device.txt
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b >/dev/null
+      - name: Byg og tjek Info.plist (retninger)
+        run: |
+          xcodebuild build -project PMDStudio.xcodeproj -scheme PMDStudio -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath dd CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= | xcbeautify
+          plutil -p "dd/Build/Products/Debug-iphonesimulator/PMD Studio.app/Info.plist" | tee ../result/Info.plist.txt | grep -A6 -i orientation
+      - name: UI-test
+        run: |
+          xcodebuild test -retry-tests-on-failure -test-iterations 2 -project PMDStudio.xcodeproj -scheme PMDStudio \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath dd \
+            -resultBundlePath ../result/ui.xcresult CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= | xcbeautify
+      - name: Skærmbilleder ud af testresultatet
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path ../result/ui.xcresult --output-path ../result/shots || true
+          ( cd ../result/shots 2>/dev/null && python3 - <<'PY'
+
+          import json, os, re
+          for t in json.load(open("manifest.json")):
+              for a in t["attachments"]:
+                  n = a["suggestedHumanReadableName"].split("_0_")[0]
+                  if a["exportedFileName"].endswith(".png") and re.match(r"\d\d ", n):
+                      os.replace(a["exportedFileName"], re.sub(r"[^\w -]", "", n) + ".png")
+          PY
+          ) || true
+          mkdir -p ../result/crash
+          find ~/Library/Logs/DiagnosticReports -name '*PMD*' -mmin -60 -exec cp {} ../result/crash/ \; 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultat-${{ matrix.device }}
+          path: |
+            result/shots/*.png
+            result/shots/*.mp4
+            result/*.txt
             result/crash
-            simulators.txt
 
   pdfua:
     name: PDF/UA-tjek af PDF'erne fra alle systemer

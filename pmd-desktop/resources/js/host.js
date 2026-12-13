@@ -5,6 +5,10 @@
 (function () {
   "use strict";
   Neutralino.init();
+  // The window opens at 1280 × 820. On a smaller screen (a small laptop, or
+  // large scaling) that would put the title bar or the toolbar off screen,
+  // so fill the screen instead.
+  if (screen.availWidth < 1300 || screen.availHeight < 860) Neutralino.window.maximize().catch(() => {});
   const base = (p) => p.split(/[\\/]/).pop();
   const ensureExt = (p, ext) => (new RegExp("\\." + ext + "$", "i").test(p) ? p : p + "." + ext);
   const dirOf = (p) => (p && /[\\/]/.test(p) ? p.replace(/[\\/][^\\/]*$/, "") : "");

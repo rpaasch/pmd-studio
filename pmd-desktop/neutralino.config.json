@@ -27,7 +27,8 @@
     "filesystem.writeFile",
     "filesystem.writeBinaryFile",
     "window.setTitle",
-    "events.*"
+    "events.*",
+    "window.maximize"
   ],
   "globalVariables": {},
   "modes": {
