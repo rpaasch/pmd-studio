@@ -40,14 +40,17 @@ Kræver Apple Developer Program.
 
 1. Opret appen i [App Store Connect](https://appstoreconnect.apple.com): *Apps* → **+** → *Ny app*. iOS, navnet "PMD Studio", bundle-id `dk.paasch.pmdstudio`, SKU fx `pmdstudio`.
 2. Lav en API-nøgle: *Users and Access* → *Integrations* → *App Store Connect API* → **+**, adgang **Admin** (så GitHub kan lave signeringscertifikatet selv). Hent `.p8`-filen.
-3. Læg fire hemmeligheder i repository'et under *Settings* → *Secrets and variables* → *Actions*:
+3. Læg nøglen i Workeren `pmd-studio-ci` (mappen `worker/`), samme mønster som ID3Maps-Workeren:
+   ```sh
+   cd worker
+   npm install && npx wrangler deploy
+   npx wrangler secret put ASC_KEY_ID        # nøglens ID
+   npx wrangler secret put ASC_ISSUER_ID     # Issuer ID (øverst på API-siden)
+   npx wrangler secret put APPLE_TEAM_ID     # dit team-ID
+   npx wrangler secret put ASC_KEY < AuthKey_XXXXXXXXXX.p8
+   ```
 
-   | Navn | Indhold |
-   |:--|:--|
-   | `APP_STORE_CONNECT_KEY_ID` | Nøglens ID |
-   | `APP_STORE_CONNECT_ISSUER_ID` | Issuer ID (øverst på API-siden) |
-   | `APP_STORE_CONNECT_KEY` | Hele indholdet af `.p8`-filen |
-   | `APPLE_TEAM_ID` | Dit team-ID. Hemmeligheder er ikke synlige for andre, heller ikke i et offentligt repository |
+Intet af det ligger i repository'et eller i GitHubs indstillinger. GitHub får nøglen fra Workeren ved at vise et kortlivet OIDC-token, og Workeren udleverer den kun til en kørsel, der er startet manuelt på main i `rpaasch/pmd-studio`.
 
 **Hver gang:** *Actions* → **Byg og test** → **Run workflow** med flueben ved *Send til TestFlight*. Efter 5–30 minutter ligger buildet i TestFlight-appen.
 

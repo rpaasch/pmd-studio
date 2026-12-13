@@ -1,0 +1,15 @@
+name = "pmd-studio-ci"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+workers_dev = true
+
+[vars]
+GH_REPO = "rpaasch/pmd-studio"
+GH_REF = "refs/heads/main"
+OIDC_AUDIENCE = "pmd-studio-ci"
+
+# Secrets (set with `wrangler secret put NAME`), never in the repository:
+#   ASC_KEY_ID      App Store Connect API key ID
+#   ASC_ISSUER_ID   App Store Connect issuer ID
+#   ASC_KEY         the whole .p8 file
+#   APPLE_TEAM_ID   the team ID

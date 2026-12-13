@@ -65,7 +65,7 @@ Workflowet [Byg og test](.github/workflows/test.yml) kører kun, når du starter
 1. Skriv det nye versionsnummer i filen `VERSION` (fx `0.2.0`), og skub.
 2. *Actions* → **Byg og test** → **Run workflow**, og sæt flueben ved:
    - **Lav en udgivelse**: består alle test, laves mærket `v0.2.0` og en udgivelse med alle pakkerne. Versioner, der begynder med 0, markeres som pre-release.
-   - **Send til TestFlight**: iPhone- og iPad-appen bygges, signeres og sendes til TestFlight (se [pmd-apple/README.md](pmd-apple/README.md#testflight)).
+   - **Send til TestFlight**: iPhone- og iPad-appen bygges, signeres og sendes til TestFlight. Nøglen til App Store Connect hentes fra Workeren i `worker/` over OIDC, så intet hemmeligt ligger i repository'et (se [pmd-apple/README.md](pmd-apple/README.md#testflight)).
 
 Versionsnummeret kommer alle steder fra `VERSION`: webappen (under Hjælp og i statuslinjen), Windows-programmets egenskaber, Mac-appens Info.plist, .deb og .rpm, og Apple-appen.
 

@@ -305,28 +305,49 @@ jobs:
     needs: build
     runs-on: xcode-27
     timeout-minutes: 45
+    # The App Store Connect key comes from the pmd-studio-ci Worker over GitHub
+    # OIDC (see worker/): nothing secret in the repository or its settings.
+    permissions:
+      contents: read
+      id-token: write
     defaults:
       run:
         shell: bash
         working-directory: pmd-apple
     env:
-      KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-      ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      WORKER: https://pmd-studio-ci.78fvr47qyz.workers.dev
+      OIDC_AUDIENCE: pmd-studio-ci
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }   # the build number is the number of commits
       - uses: actions/download-artifact@v4
         with: { name: apple-web, path: pmd-apple/PMDStudio/Resources }
-      - name: Nøglen til App Store Connect
-        env:
-          KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+      - name: Hent nøglen til App Store Connect (OIDC)
         run: |
-          for v in KEY_ID ISSUER_ID TEAM_ID KEY; do
-            [ -n "${!v}" ] || { echo "::error::Hemmeligheden for $v mangler. Se pmd-apple/README.md under TestFlight."; exit 1; }
+          # GitHub's token service sometimes answers empty: retry before failing.
+          OIDC=""
+          for i in 1 2 3 4 5; do
+            OIDC=$(curl -sS --retry 3 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$OIDC_AUDIENCE" \
+              | python3 -c 'import sys,json
+          try: print(json.load(sys.stdin)["value"])
+          except Exception: pass' || true)
+            [ -n "$OIDC" ] && break
+            echo "OIDC-token tomt (forsøg $i), prøver igen"; sleep $((i * 5))
           done
+          [ -n "$OIDC" ] || { echo "::error::Fik intet OIDC-token fra GitHub"; exit 1; }
           mkdir -p "$RUNNER_TEMP/keys"
-          printf '%s\n' "$KEY" > "$RUNNER_TEMP/keys/AuthKey_$KEY_ID.p8"
+          code=$(curl -sS -o "$RUNNER_TEMP/keys/asc.json" -w "%{http_code}" -H "Authorization: Bearer $OIDC" "$WORKER/ci/asc")
+          [ "$code" = 200 ] || { echo "::error::Workeren svarede $code: $(cat "$RUNNER_TEMP/keys/asc.json")"; exit 1; }
+          python3 - "$RUNNER_TEMP/keys" <<'PY'
+          import json, os, sys
+          d = sys.argv[1]; j = json.load(open(os.path.join(d, "asc.json")))
+          for v in (j["keyId"], j["issuerId"], j["teamId"]): print("::add-mask::" + v)
+          open(os.path.join(d, "AuthKey_%s.p8" % j["keyId"]), "w").write(j["key"].strip() + "\n")
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write("KEY_ID=%s\nISSUER_ID=%s\nTEAM_ID=%s\n" % (j["keyId"], j["issuerId"], j["teamId"]))
+          PY
+          rm "$RUNNER_TEMP/keys/asc.json"
       - run: brew install xcodegen xcbeautify && PMD_TEAM_ID="$TEAM_ID" xcodegen generate && grep -v DEVELOPMENT_TEAM Version.xcconfig
       - name: Arkivér og send til TestFlight
         run: |
