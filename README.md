@@ -15,7 +15,7 @@ Det kan den blandt andet: skabeloner, menuer til udseende, sidetal, selvopdatere
 
 ## Installér
 
-Hver kørsel af [workflowet](.github/workflows/test.yml) lægger pakkerne under *Artifacts* → **pakker**.
+Hent den nyeste version under [**Releases**](https://github.com/rpaasch/pmd-studio/releases/latest).
 
 | System | Fil | Sådan |
 |:--|:--|:--|
@@ -25,7 +25,7 @@ Hver kørsel af [workflowet](.github/workflows/test.yml) lægger pakkerne under 
 | Fedora | `pmd-studio-<version>-1.x86_64.rpm` (eller `.aarch64`) | `sudo dnf install ./pmd-studio-*.rpm` |
 | openSUSE | samme `.rpm` | `sudo zypper install --allow-unsigned-rpm ./pmd-studio-*.rpm` |
 | Anden Linux | `PMD-Studio-Linux.zip` | Portabel: pak ud og kør `./pmd-studio`. Kræver WebKitGTK 4.1 og zenity eller kdialog. |
-| Browser | `PMD Studio.html` | Åbn filen. Chrome og Edge kan gemme direkte i filen. |
+| Browser | `PMD-Studio.html` | Åbn filen. Chrome og Edge kan gemme direkte i filen. |
 
 Pakkerne til Linux lægger PMD Studio i programmenuen, registrerer `.pmd` som filtype, så filerne åbner med dobbeltklik, og trækker selv WebKitGTK og fil-dialogerne med.
 
@@ -59,6 +59,16 @@ Hvert push kører [workflowet](.github/workflows/test.yml), og skærmbilleder og
 - **Linux:** .deb-pakken installeres på Ubuntu, og samme test køres på det installerede program. .rpm-pakken installeres på Fedora og openSUSE.
 - **Xcode:** Mac-appen bygges og startes. En UI-test kører på iPhone Duo, en almindelig iPhone og iPad: nyt dokument, skabelonen Brev, siderne, liggende format og Del-menuen.
 - **PDF/UA:** alle PDF'er fra testene tjekkes med [veraPDF](https://verapdf.org).
+
+## Udgiv en ny version
+
+Sæt et versionsmærke og skub det:
+
+```sh
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+Workflowet bygger og tester alt. Består testene, laver det en udgivelse med alle pakkerne. Versioner, der begynder med 0, markeres som pre-release.
 
 ## Licens
 

@@ -3,6 +3,7 @@ name: Byg og test
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -27,7 +28,10 @@ jobs:
       - name: Værktøj til .rpm
         run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm
       - name: Byg webapp, desktop-programmer og pakker
-        run: bash scripts/build-all.sh
+        run: |
+          # A version tag (v1.2.3) sets the version of the packages.
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export VERSION="${GITHUB_REF_NAME#v}"; fi
+          bash scripts/build-all.sh
       - name: CommonMark-test (652 eksempler gennem Markdown, orddeling, Word og PDF)
         working-directory: tests/fuzz
         run: npm ci --no-audit --no-fund && npm test
@@ -262,3 +266,25 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { pattern: resultat-*, path: results }
       - run: bash tests/verapdf/check.sh results
+
+  release:
+    name: Udgivelse
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, linux, rpm, windows, mac, pdfua]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: pakker, path: pkg }
+      - name: Lav udgivelsen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv "pkg/PMD Studio.html" pkg/PMD-Studio.html
+          version="${GITHUB_REF_NAME#v}"
+          sed "s/@VERSION@/$version/g" packaging/release-notes.md > notes.md
+          prerelease=""; [[ "$version" == 0.* ]] && prerelease="--prerelease"
+          gh release create "$GITHUB_REF_NAME" pkg/* --title "PMD Studio $version" --notes-file notes.md $prerelease
