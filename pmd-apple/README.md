@@ -33,3 +33,18 @@ gemmer). PDF, Word og CSV kommer som `export` og åbner delingsarket på iOS og
 en gem-dialog på Mac. Links åbnes uden for appen.
 
 Opdatér webappen ved at kopiere en ny `pmd-studio.html` ind i `Resources`.
+
+## TestFlight
+
+Kræver Apple Developer Program.
+
+1. Opret appen i [App Store Connect](https://appstoreconnect.apple.com): *Apps* → **+** → *Ny app*. Vælg iOS (og macOS, hvis Mac-udgaven også skal med), navnet "PMD Studio", bundle-id `dk.paasch.pmdstudio` og et SKU, fx `pmdstudio`.
+2. Lav projektet med dit team-ID (står under *Membership* på developer.apple.com):
+   ```sh
+   PMD_TEAM_ID=ABCDE12345 xcodegen && open PMDStudio.xcodeproj
+   ```
+3. Vælg **Any iOS Device (arm64)** som mål og *Product* → **Archive**.
+4. I Organizer: **Distribute App** → **TestFlight & App Store** → *Distribute*.
+5. Når buildet er behandlet (5–30 minutter), kan det installeres med TestFlight-appen af dig og op til 100 interne testere. Eksterne testere kræver en kort gennemgang fra Apple.
+
+Hæv `CURRENT_PROJECT_VERSION` i `project.yml` før hver ny upload. Appen svarer selv nej til spørgsmålet om kryptering (`ITSAppUsesNonExemptEncryption`).

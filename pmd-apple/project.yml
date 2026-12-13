@@ -10,7 +10,9 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.9"
-    DEVELOPMENT_TEAM: ""          # set your team in Xcode (Signing & Capabilities)
+    # Your team ID from developer.apple.com → Membership, given when the project
+    # is made: PMD_TEAM_ID=ABCDE12345 xcodegen
+    DEVELOPMENT_TEAM: "${PMD_TEAM_ID}"
     CODE_SIGN_STYLE: Automatic
 targets:
   PMDStudio:
@@ -40,6 +42,9 @@ targets:
     info:
       path: PMDStudio/Info.plist
       properties:
+        # Only standard HTTPS/TLS from the system, so TestFlight and the App
+        # Store need no export compliance questions at each upload.
+        ITSAppUsesNonExemptEncryption: false
         CFBundleDocumentTypes:
           - CFBundleTypeName: Portable Markdown
             CFBundleTypeRole: Editor
