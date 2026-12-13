@@ -12,3 +12,4 @@ pmd-apple/dd/
 tests/fuzz/cm-fails.json
 tests/verapdf/cp.txt
 .DS_Store
+pmd-apple/Version.xcconfig

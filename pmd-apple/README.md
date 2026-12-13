@@ -11,12 +11,11 @@ kan åbnes og konverteres.
 ```sh
 brew install xcodegen
 cd pmd-apple
-xcodegen            # laver PMDStudio.xcodeproj
+PMD_TEAM_ID=ABCDE12345 xcodegen     # dit team-ID fra developer.apple.com → Membership
 open PMDStudio.xcodeproj
 ```
 
-Vælg dit team under Signing & Capabilities, og byg til iPhone, iPad eller
-"My Mac". Kræver Xcode 15 eller nyere, iOS 17 og macOS 14.
+`xcodegen` bygger selv webappen ind i projektet (med Node, ellers hentes den fra den seneste udgivelse) og sætter versionen fra `VERSION` og et build-nummer, der altid stiger. Vælg din iPhone, iPad eller "My Mac", og tryk ▶︎. Kræver Xcode 26 eller nyere. Til iOS 27 (fx iPhone Duo) skal det være Xcode 27.
 
 ## Sådan hænger det sammen
 
@@ -38,13 +37,19 @@ Opdatér webappen ved at kopiere en ny `pmd-studio.html` ind i `Resources`.
 
 Kræver Apple Developer Program.
 
-1. Opret appen i [App Store Connect](https://appstoreconnect.apple.com): *Apps* → **+** → *Ny app*. Vælg iOS (og macOS, hvis Mac-udgaven også skal med), navnet "PMD Studio", bundle-id `dk.paasch.pmdstudio` og et SKU, fx `pmdstudio`.
-2. Lav projektet med dit team-ID (står under *Membership* på developer.apple.com):
-   ```sh
-   PMD_TEAM_ID=ABCDE12345 xcodegen && open PMDStudio.xcodeproj
-   ```
-3. Vælg **Any iOS Device (arm64)** som mål og *Product* → **Archive**.
-4. I Organizer: **Distribute App** → **TestFlight & App Store** → *Distribute*.
-5. Når buildet er behandlet (5–30 minutter), kan det installeres med TestFlight-appen af dig og op til 100 interne testere. Eksterne testere kræver en kort gennemgang fra Apple.
+**Én gang:**
 
-Hæv `CURRENT_PROJECT_VERSION` i `project.yml` før hver ny upload. Appen svarer selv nej til spørgsmålet om kryptering (`ITSAppUsesNonExemptEncryption`).
+1. Opret appen i [App Store Connect](https://appstoreconnect.apple.com): *Apps* → **+** → *Ny app*. iOS, navnet "PMD Studio", bundle-id `dk.paasch.pmdstudio`, SKU fx `pmdstudio`.
+2. Lav en API-nøgle: *Users and Access* → *Integrations* → *App Store Connect API* → **+**, adgang **Admin** (så GitHub kan lave signeringscertifikatet selv). Hent `.p8`-filen.
+3. Læg fire hemmeligheder i repository'et under *Settings* → *Secrets and variables* → *Actions*:
+
+   | Navn | Indhold |
+   |:--|:--|
+   | `APP_STORE_CONNECT_KEY_ID` | Nøglens ID |
+   | `APP_STORE_CONNECT_ISSUER_ID` | Issuer ID (øverst på API-siden) |
+   | `APP_STORE_CONNECT_KEY` | Hele indholdet af `.p8`-filen |
+   | `APPLE_TEAM_ID` | Dit team-ID |
+
+**Hver gang:** *Actions* → **Byg og test** → **Run workflow** med flueben ved *Send til TestFlight*. Efter 5–30 minutter ligger buildet i TestFlight-appen.
+
+Fra Xcode kan du også gøre det selv: *Any iOS Device* → *Product* → **Archive** → **Distribute App** → *TestFlight & App Store*. Build-nummeret er antallet af commits, så det stiger af sig selv.

@@ -1,11 +1,17 @@
 name: Byg og test
 
+# Runs only when started by hand: Actions → "Byg og test" → Run workflow.
 on:
-  push:
-    branches: [main]
-    tags: ['v*']
-  pull_request:
   workflow_dispatch:
+    inputs:
+      udgiv:
+        description: "Lav en udgivelse af versionen i VERSION (hvis alle test består)"
+        type: boolean
+        default: false
+      testflight:
+        description: "Send iPhone- og iPad-appen til TestFlight"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,9 +35,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm
       - name: Byg webapp, desktop-programmer og pakker
         run: |
-          # The version comes from the VERSION file (or from a v1.2.3 tag).
           export VERSION="$(cat VERSION)"
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export VERSION="${GITHUB_REF_NAME#v}"; fi
           bash scripts/build-all.sh
       - name: CommonMark-test (652 eksempler gennem Markdown, orddeling, Word og PDF)
         working-directory: tests/fuzz
@@ -270,8 +274,7 @@ jobs:
 
   release:
     name: Udgivelse
-    # On main: publish the version in VERSION if it has no release yet.
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    if: inputs.udgiv
     needs: [build, linux, rpm, windows, mac, pdfua]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -285,15 +288,65 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="$(cat VERSION)"
-          [[ "$GITHUB_REF" == refs/tags/v* ]] && version="${GITHUB_REF_NAME#v}"
-          tag="v$version"
+          version="$(cat VERSION)"; tag="v$version"
           if gh release view "$tag" >/dev/null 2>&1; then
-            echo "$tag er allerede udgivet; ret VERSION for at lave en ny udgivelse."
-            exit 0
+            echo "::error::$tag er allerede udgivet. Skriv et nyt nummer i VERSION."
+            exit 1
           fi
           mv "pkg/PMD Studio.html" pkg/PMD-Studio.html
           sed "s/@VERSION@/$version/g" packaging/release-notes.md > notes.md
           prerelease=""; [[ "$version" == 0.* ]] && prerelease="--prerelease"
           gh release create "$tag" pkg/* --target "$GITHUB_SHA" --title "PMD Studio $version" --notes-file notes.md $prerelease
-          echo "Udgivet: $(gh release view "$tag" --json url -q .url)"
+          echo "Udgivet: $(gh release view "$tag" --json url -q .url)" >> "$GITHUB_STEP_SUMMARY"
+
+  testflight:
+    name: TestFlight
+    if: inputs.testflight
+    needs: build
+    runs-on: xcode-27
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: pmd-apple
+    env:
+      KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }   # the build number is the number of commits
+      - uses: actions/download-artifact@v4
+        with: { name: apple-web, path: pmd-apple/PMDStudio/Resources }
+      - name: Nøglen til App Store Connect
+        env:
+          KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+        run: |
+          for v in KEY_ID ISSUER_ID TEAM_ID KEY; do
+            [ -n "${!v}" ] || { echo "::error::Hemmeligheden for $v mangler. Se pmd-apple/README.md under TestFlight."; exit 1; }
+          done
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/keys/AuthKey_$KEY_ID.p8"
+      - run: brew install xcodegen xcbeautify && PMD_TEAM_ID="$TEAM_ID" xcodegen generate && cat Version.xcconfig
+      - name: Arkivér og send til TestFlight
+        run: |
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$KEY_ID.p8"
+                -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID")
+          xcodebuild archive -project PMDStudio.xcodeproj -scheme PMDStudio -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/PMDStudio.xcarchive" "${auth[@]}" | xcbeautify
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/PMDStudio.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" "${auth[@]}" | xcbeautify
+          echo "Sendt til TestFlight: PMD Studio $(grep MARKETING Version.xcconfig | cut -d= -f2) (build $(grep CURRENT Version.xcconfig | cut -d= -f2))" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"

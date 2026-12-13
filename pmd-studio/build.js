@@ -14,18 +14,21 @@ const assets = {
   patterns: fs.readFileSync(path.join(tools, "data", "hyph_da_DK.pat"), "utf8"),
 };
 
+const version = fs.readFileSync(path.join(__dirname, "..", "VERSION"), "utf8").trim();
 const js = esbuild.buildSync({
   entryPoints: [path.join(__dirname, "src/app.js")],
   bundle: true, minify: true, format: "iife", target: ["chrome110", "safari16.4", "firefox115"],
   write: false, legalComments: "none",
+  define: { __PMD_VERSION__: JSON.stringify(version) },
 }).outputFiles[0].text;
 
-const notice = `/* PMD Studio. MIT License, (c) 2026 Rasmus Paasch.
+const notice = `/* PMD Studio ${version}. MIT License, (c) 2026 Rasmus Paasch (@rpaasch), https://github.com/rpaasch/pmd-studio.
    Includes pmd-rs (MIT, (c) 2026 Gianluca Esposito), CodeMirror (MIT), micromark/mdast (MIT),
    Noto Serif and Noto Sans Mono (SIL OFL 1.1, (c) 2022 The Noto Project Authors),
    and Danish hyphenation patterns (LGPL, Frank Jensen, Preben Randhol, Jeppe Bundsgaard). */\n`;
 const safe = (s) => s.replace(/<\/script/gi, "<\\/script").replace(/<!--/g, "<\\!--");
 let html = fs.readFileSync(path.join(__dirname, "src/index.html"), "utf8");
+html = html.replaceAll("@VERSION@", version);
 html = html.replace("/*CSS*/", () => fs.readFileSync(path.join(__dirname, "src/style.css"), "utf8"));
 html = html.replace("/*ASSETS*/", () => safe(JSON.stringify(assets)));
 html = html.replace("/*JS*/", () => notice + safe(js));

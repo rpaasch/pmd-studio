@@ -14,7 +14,9 @@ for d in pmd-tools pmd-studio pmd-desktop; do (cd "$d" && npm ci --no-audit --no
 mkdir -p pmd-apple/PMDStudio/Resources
 cp pmd-studio/dist/pmd-studio.html pmd-apple/PMDStudio/Resources/pmd-studio.html
 
+version="${VERSION:-$(cat VERSION)}"; export VERSION="$version"
 cd pmd-desktop
+node -e 'const f="neutralino.config.json",c=JSON.parse(require("fs").readFileSync(f));c.version=process.argv[1];require("fs").writeFileSync(f,JSON.stringify(c,null,2)+"\n")' "$version"
 [ -d bin ] || npx neu update
 node build.js
 npx neu build --release --embed-resources

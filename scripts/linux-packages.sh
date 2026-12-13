@@ -3,7 +3,7 @@
 # Needs dpkg-deb and rpmbuild (Debian/Ubuntu: apt install rpm).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-version="${VERSION:-0.1.0}"; date="$(date -u +%Y-%m-%d)"
+version="${VERSION:-$(cat "$root/VERSION")}"; date="$(date -u +%Y-%m-%d)"
 dist="$root/pmd-desktop/dist/pmd-studio"; out="$root/out"; pk="$root/packaging/linux"
 summary="Editor til Portable Markdown (.pmd) med PDF- og Word-eksport"
 
@@ -32,7 +32,7 @@ for arch in x64 arm64; do
 Package: pmd-studio
 Version: $version
 Architecture: $deb
-Maintainer: Rasmus Paasch <rpaasch@users.noreply.github.com>
+Maintainer: Rasmus Paasch (@rpaasch) <rpaasch@users.noreply.github.com>
 Depends: libwebkit2gtk-4.1-0, libgtk-3-0 | libgtk-3-0t64, zenity | kdialog
 Section: editors
 Priority: optional
@@ -62,6 +62,7 @@ Release: 1
 Summary: $summary
 License: MIT
 URL: https://github.com/rpaasch/pmd-studio
+Packager: Rasmus Paasch (@rpaasch) <rpaasch@users.noreply.github.com>
 Requires: libwebkit2gtk-4.1.so.0$lib64
 Requires: (zenity or kdialog)
 AutoReqProv: no

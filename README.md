@@ -52,7 +52,7 @@ cd pmd-apple && xcodegen && open PMDStudio.xcodeproj
 
 ## Test
 
-Hvert push kører [workflowet](.github/workflows/test.yml), og skærmbilleder og resultater gemmes under *Artifacts*:
+Workflowet [Byg og test](.github/workflows/test.yml) kører kun, når du starter det: *Actions* → **Byg og test** → **Run workflow**. Skærmbilleder og resultater gemmes under *Artifacts*:
 
 - **Byg:** alt bygges fra bunden, og CommonMark-specifikationens 652 eksempler køres gennem Markdown→PMD, orddeling, Word og PDF.
 - **Windows og Mac:** det portable program startes med en faktura. Testen skriver, gemmer med Ctrl/⌘S og laver en PDF med Ctrl/⌘P gennem systemets egen gem-dialog. På Windows tjekkes også, hvad programmet efterlader.
@@ -62,7 +62,12 @@ Hvert push kører [workflowet](.github/workflows/test.yml), og skærmbilleder og
 
 ## Udgiv en ny version
 
-Skriv det nye versionsnummer i filen `VERSION` (fx `0.2.0`), og skub til main. Workflowet bygger og tester alt. Består testene, og findes versionen ikke allerede, laver det mærket `v0.2.0` og en udgivelse med alle pakkerne. Et mærke, der skubbes direkte (`git tag v0.2.0 && git push origin v0.2.0`), virker også. Versioner, der begynder med 0, markeres som pre-release.
+1. Skriv det nye versionsnummer i filen `VERSION` (fx `0.2.0`), og skub.
+2. *Actions* → **Byg og test** → **Run workflow**, og sæt flueben ved:
+   - **Lav en udgivelse**: består alle test, laves mærket `v0.2.0` og en udgivelse med alle pakkerne. Versioner, der begynder med 0, markeres som pre-release.
+   - **Send til TestFlight**: iPhone- og iPad-appen bygges, signeres og sendes til TestFlight (se [pmd-apple/README.md](pmd-apple/README.md#testflight)).
+
+Versionsnummeret kommer alle steder fra `VERSION`: webappen (under Hjælp og i statuslinjen), Windows-programmets egenskaber, Mac-appens Info.plist, .deb og .rpm, og Apple-appen.
 
 ## Licens
 

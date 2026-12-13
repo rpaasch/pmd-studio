@@ -1219,7 +1219,12 @@ async function exportPDF() {
 
 function help() {
   const row = (a, b) => h("tr", {}, h("td", {}, a), h("td", {}, b));
-  modal(h("div", { class: "help" }, h("h2", { style: "margin-top:0" }, "Sådan bruger du PMD Studio"),
+  const about = h("p", { class: "about" },
+    h("b", {}, "PMD Studio " + __PMD_VERSION__), " · af ",
+    h("a", { href: "https://github.com/rpaasch", target: "_blank", rel: "noopener" }, "@rpaasch"), " · ",
+    h("a", { href: "https://github.com/rpaasch/pmd-studio", target: "_blank", rel: "noopener" }, "github.com/rpaasch/pmd-studio"),
+    " · MIT-licens");
+  modal(h("div", { class: "help" }, h("h2", { style: "margin-top:0" }, "Sådan bruger du PMD Studio"), about,
     h("div", { class: "scroll", tabindex: "0" },
       h("p", {}, "Du skriver i fanen Tekst til venstre. Til højre ser du siderne, præcis som de bliver trykt. Alt foregår på din egen maskine: intet sendes nogen steder hen."),
       h("h2", {}, "Skriv tekst"),
@@ -1455,6 +1460,13 @@ async function start() {
   popupMenu($("#btn-insert"), $("#menu-insert"));
   popupMenu($("#btn-share"), $("#menu-share"));
   if (!canFS) $("#btn-saveas").title = "Din browser kan ikke gemme direkte i en fil, så filen hentes i stedet";
+
+  // Links in the app itself (help, status bar) open in the system browser
+  // when a desktop or document app hosts the page.
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest('a[href^="https://"]');
+    if (a && HOST && HOST.openLink && !a.closest("#pages")) { e.preventDefault(); HOST.openLink(a.href); }
+  });
 
   // ⌘P / Ctrl+P makes the PDF instead of printing the editor itself;
   // ⌘S, ⇧⌘S and ⌘O also work outside the text editor.

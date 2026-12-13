@@ -2,6 +2,7 @@
 # Packs the portable programs and the Xcode project into out/*.zip.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
+version="${VERSION:-$(cat "$root/VERSION")}"
 dist="$root/pmd-desktop/dist/pmd-studio"
 out="$root/out"; stage="$out/stage"
 rm -rf "${stage:?}"; mkdir -p "$stage/win" "$stage/mac/PMD Studio.app/Contents/MacOS" "$stage/mac/PMD Studio.app/Contents/Resources" "$stage/linux"
@@ -11,7 +12,7 @@ cp "$root/packaging/windows/LAES-MIG.txt" "$stage/win/LÆS MIG.txt"
 
 app="$stage/mac/PMD Studio.app/Contents"
 cp "$dist/pmd-studio-mac_universal" "$app/MacOS/pmd-studio"; chmod +x "$app/MacOS/pmd-studio"
-cp "$root/packaging/mac/Info.plist" "$app/Info.plist"
+sed "s/@VERSION@/$version/g" "$root/packaging/mac/Info.plist" > "$app/Info.plist"
 cp "$out/icons/PMDStudio.icns" "$app/Resources/PMDStudio.icns"
 cp "$root/packaging/mac/LAES-MIG.txt" "$stage/mac/LÆS MIG.txt"
 

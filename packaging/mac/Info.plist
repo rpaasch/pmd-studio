@@ -4,12 +4,13 @@
  <key>CFBundleName</key><string>PMD Studio</string>
  <key>CFBundleDisplayName</key><string>PMD Studio</string>
  <key>CFBundleIdentifier</key><string>dk.paasch.pmdstudio.portable</string>
- <key>CFBundleVersion</key><string>0.1.0</string>
- <key>CFBundleShortVersionString</key><string>0.1.0</string>
+ <key>CFBundleVersion</key><string>@VERSION@</string>
+ <key>CFBundleShortVersionString</key><string>@VERSION@</string>
  <key>CFBundleExecutable</key><string>pmd-studio</string>
  <key>CFBundleIconFile</key><string>PMDStudio</string>
  <key>CFBundlePackageType</key><string>APPL</string>
  <key>LSMinimumSystemVersion</key><string>11.0</string>
  <key>NSHighResolutionCapable</key><true/>
+ <key>NSHumanReadableCopyright</key><string>© 2026 Rasmus Paasch (@rpaasch) · github.com/rpaasch/pmd-studio</string>
  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
 </dict></plist>

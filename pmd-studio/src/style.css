@@ -316,6 +316,7 @@ dialog.modal .scroll { max-height: 50vh; overflow: auto; }
 dialog.modal:has(.tpl) { max-width: min(980px, 94vw); }
 
 .help h2, .help h3 { margin: 14px 0 6px; }
+.help .about { margin: -2px 0 12px; color: var(--fg2); font-size: 12px; }
 .help table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12.5px; background: var(--group); border-radius: 10px; box-shadow: 0 0 0 .5px var(--group-border); overflow: hidden; }
 .help td { padding: 6px 10px; border-bottom: .5px solid var(--group-line); vertical-align: top; }
 .help tr:last-child td { border-bottom: 0; }

@@ -20,6 +20,19 @@ const res = ResEdit.NtExecutableResource.from(exe);
 const groups = ResEdit.Resource.IconGroupEntry.fromEntries(res.entries);
 const id = groups.length ? groups[0].id : 1, lang = groups.length ? groups[0].lang : 1033;
 ResEdit.Resource.IconGroupEntry.replaceIconsForResource(res.entries, id, lang, ResEdit.Data.IconFile.from(ico).icons.map((i) => i.data));
+// Version and author in the program's properties (Properties → Details).
+const version = (process.env.VERSION || fs.readFileSync(path.join(root, "VERSION"), "utf8")).trim();
+const [ma, mi, pa] = (version.split(/[.-]/).map(Number).concat([0, 0, 0])).slice(0, 3);
+const vi = ResEdit.Resource.VersionInfo.fromEntries(res.entries)[0] || ResEdit.Resource.VersionInfo.createEmpty();
+vi.setFileVersion(ma, mi, pa, 0, 1033);
+vi.setProductVersion(ma, mi, pa, 0, 1033);
+vi.setStringValues({ lang: 1033, codepage: 1200 }, {
+  FileDescription: "PMD Studio", ProductName: "PMD Studio", CompanyName: "Rasmus Paasch (@rpaasch)",
+  LegalCopyright: "© 2026 Rasmus Paasch (@rpaasch) · MIT", OriginalFilename: "PMD Studio.exe",
+  InternalName: "pmd-studio", FileVersion: version, ProductVersion: version,
+  Comments: "https://github.com/rpaasch/pmd-studio",
+});
+vi.outputToResourceEntries(res.entries);
 res.outputResource(exe);
 fs.writeFileSync(exePath, Buffer.from(exe.generate()));
 console.log("icons: icns, ico, and the Windows program's icon");
