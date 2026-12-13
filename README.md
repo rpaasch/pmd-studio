@@ -62,13 +62,7 @@ Hvert push kører [workflowet](.github/workflows/test.yml), og skærmbilleder og
 
 ## Udgiv en ny version
 
-Sæt et versionsmærke og skub det:
-
-```sh
-git tag v0.2.0 && git push origin v0.2.0
-```
-
-Workflowet bygger og tester alt. Består testene, laver det en udgivelse med alle pakkerne. Versioner, der begynder med 0, markeres som pre-release.
+Skriv det nye versionsnummer i filen `VERSION` (fx `0.2.0`), og skub til main. Workflowet bygger og tester alt. Består testene, og findes versionen ikke allerede, laver det mærket `v0.2.0` og en udgivelse med alle pakkerne. Et mærke, der skubbes direkte (`git tag v0.2.0 && git push origin v0.2.0`), virker også. Versioner, der begynder med 0, markeres som pre-release.
 
 ## Licens
 

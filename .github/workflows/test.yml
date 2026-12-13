@@ -29,7 +29,8 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm
       - name: Byg webapp, desktop-programmer og pakker
         run: |
-          # A version tag (v1.2.3) sets the version of the packages.
+          # The version comes from the VERSION file (or from a v1.2.3 tag).
+          export VERSION="$(cat VERSION)"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export VERSION="${GITHUB_REF_NAME#v}"; fi
           bash scripts/build-all.sh
       - name: CommonMark-test (652 eksempler gennem Markdown, orddeling, Word og PDF)
@@ -269,7 +270,8 @@ jobs:
 
   release:
     name: Udgivelse
-    if: startsWith(github.ref, 'refs/tags/v')
+    # On main: publish the version in VERSION if it has no release yet.
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: [build, linux, rpm, windows, mac, pdfua]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -279,12 +281,19 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: pakker, path: pkg }
-      - name: Lav udgivelsen
+      - name: Lav udgivelsen, hvis versionen er ny
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          version="$(cat VERSION)"
+          [[ "$GITHUB_REF" == refs/tags/v* ]] && version="${GITHUB_REF_NAME#v}"
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag er allerede udgivet; ret VERSION for at lave en ny udgivelse."
+            exit 0
+          fi
           mv "pkg/PMD Studio.html" pkg/PMD-Studio.html
-          version="${GITHUB_REF_NAME#v}"
           sed "s/@VERSION@/$version/g" packaging/release-notes.md > notes.md
           prerelease=""; [[ "$version" == 0.* ]] && prerelease="--prerelease"
-          gh release create "$GITHUB_REF_NAME" pkg/* --title "PMD Studio $version" --notes-file notes.md $prerelease
+          gh release create "$tag" pkg/* --target "$GITHUB_SHA" --title "PMD Studio $version" --notes-file notes.md $prerelease
+          echo "Udgivet: $(gh release view "$tag" --json url -q .url)"
