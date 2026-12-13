@@ -490,6 +490,8 @@ body[data-tab=style] .tabs [data-tab=style] { display: block; }
   .panel input, .panel select, .panel textarea, dialog.modal input { font-size: 16px; } /* no zoom on focus in iOS */
   dialog.modal .buttons button, button.primary { min-height: 36px; }
   #pages .pmdv-bar button { min-height: 30px; min-width: 36px; }
+  #pages .pmdv-page, #pages .pmdv-text span { cursor: pointer; } /* iOS sends taps only to what looks clickable */
+  .pe-btn { min-height: 34px; }
 }
 
 /* Inside a native document app the shell opens and saves the file. */

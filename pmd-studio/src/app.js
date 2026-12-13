@@ -922,19 +922,33 @@ function peInit() {
     down = { x: e.clientX, y: e.clientY };
     if (peBox && !peBox.el.contains(e.target)) { peClose(true); down = null; }
   }, true);
+  // A tap on a touch screen is handled at touchend, and its default (the
+  // mouse events and click the browser makes from it) cancelled: iOS sends no
+  // click for a tap on plain text, and its own tap would put the caret in the
+  // text under the editor instead of in the editor.
+  let tapped = 0;
+  pages.addEventListener("touchend", (e) => {
+    const t = e.changedTouches[0];
+    if (!t || e.touches.length) return;
+    if (tap({ clientX: t.clientX, clientY: t.clientY, target: e.target })) { e.preventDefault(); tapped = Date.now(); }
+  }, { passive: false });
   pages.addEventListener("click", (e) => {
-    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
-    if (e.target.closest("a, input, select, textarea, button, .pe-box, .pmdv-bar, .pmdv-field, .pmdv-link")) return;
-    if (String(getSelection()).trim()) return;
+    if (Date.now() - tapped < 800) return;
+    tap(e);
+  });
+  function tap(e) {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return false;
+    if (e.target.closest("a, input, select, textarea, button, .pe-box, .pmdv-bar, .pmdv-field, .pmdv-link")) return false;
+    if (String(getSelection()).trim()) return false;
     const pageEl = e.target.closest(".pmdv-page");
-    if (!pageEl) return;
-    if ($("#preview").classList.contains("stale")) { toast("Ret fejlen i teksten først. Siderne viser den seneste gyldige version."); return; }
+    if (!pageEl) return false;
+    if ($("#preview").classList.contains("stale")) { toast("Ret fejlen i teksten først. Siderne viser den seneste gyldige version."); return true; }
     const list = peMap();
-    if (!list) return;
+    if (!list) return false;
     const r = pageEl.getBoundingClientRect(), s = r.width / peRendered.info.width;
     const pi = Number(pageEl.dataset.index), x = (e.clientX - r.left) / s, y = (e.clientY - r.top) / s;
     const i = PE.hit(list, pi, x, y);
-    if (i !== null) return peOpen(list[i], pageEl);
+    if (i !== null) { peOpen(list[i], pageEl); return true; }
     // Under the last text: write more.
     const last = list[list.length - 1];
     const lb = last && last.boxes[last.boxes.length - 1];
@@ -943,8 +957,10 @@ function peInit() {
       const size = Number(look.fontSize) || 11;
       const y0 = lb && pi === lb.page ? lb.y1 + size * 0.8 : Math.max(y - size, 60);
       peOpen(null, pageEl, { html: "", insertAt: S.body.split("\n").length, at: { page: pi, x0: 0, y0, x1: 0, y1: y0 + size, size } });
+      return true;
     }
-  });
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------- templates
@@ -1776,7 +1792,13 @@ async function start() {
   $("#btn-problems").onclick = () => $("#problems").classList.toggle("open");
   $("#btn-custom").onclick = () => ($("#custom").hidden ? openCustom() : closeCustom());
   $("#custom").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeCustom(); $("#btn-custom").focus(); } });
-  addEventListener("resize", () => { placeCustom(); peClose(true); });
+  // The on-screen keyboard makes the window lower: only a change of width
+  // moves the text on the pages, so only that closes the editor there.
+  let lastWidth = innerWidth;
+  addEventListener("resize", () => {
+    placeCustom();
+    if (Math.abs(innerWidth - lastWidth) > 2) { lastWidth = innerWidth; peClose(true); }
+  });
   peInit();
   const doInsert = (v) => {
     if (v === "image") insertImage();
