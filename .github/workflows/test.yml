@@ -12,6 +12,10 @@ on:
         description: "Send iPhone- og iPad-appen til TestFlight"
         type: boolean
         default: false
+      web:
+        description: "Læg webappen på rpaasch.github.io/pmd-studio (live-linkene åbner den)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -271,6 +275,28 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { pattern: resultat-*, path: results }
       - run: bash tests/verapdf/check.sh results
+
+  web:
+    name: Webappen på GitHub Pages
+    if: inputs.web
+    needs: [build, pdfua]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apple-web, path: site }
+      - name: Webappen som index.html
+        run: mv site/pmd-studio.html site/index.html && ls -la site
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - id: deploy
+        uses: actions/deploy-pages@v4
 
   release:
     name: Udgivelse

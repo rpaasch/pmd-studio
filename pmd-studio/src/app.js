@@ -4,7 +4,7 @@
 // user's own disk.
 
 import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection, highlightSpecialChars } from "@codemirror/view";
-import { EditorState, Compartment } from "@codemirror/state";
+import { EditorState, Compartment, Prec } from "@codemirror/state";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { css } from "@codemirror/lang-css";
@@ -12,6 +12,9 @@ import { syntaxHighlighting, defaultHighlightStyle, foldGutter } from "@codemirr
 import { searchKeymap, highlightSelectionMatches } from "@codemirror/search";
 import { setDiagnostics, lintGutter } from "@codemirror/lint";
 import { macLight, macDark } from "./editor-theme.js";
+import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
+import * as Y from "yjs";
+import { Live, parseLink, newKeys, links as liveLinks, randomName, randomColor } from "./live.js";
 
 import { toDocx, svgToPng } from "./docx-export.js";
 import { finishPdf, readPdfForm } from "../../pmd-tools/src/pdf-finish.js";
@@ -242,6 +245,7 @@ function fixFonts() {
 
 // ---------------------------------------------------------------- editors
 const themeC = new Compartment();
+const collabC = new Compartment(), roBody = new Compartment(), roStyle = new Compartment();
 const isDark = () => {
   const t = document.documentElement.dataset.theme;
   return t === "dark" || (t !== "light" && darkQuery.matches);
@@ -269,8 +273,9 @@ function makeEditors() {
     parent: $("#ed-body"),
     state: EditorState.create({
       doc: S.body,
-      extensions: [baseExt(), markdown(), EditorView.contentAttributes.of({ "aria-label": "Tekst (Markdown)" }), EditorView.updateListener.of((u) => {
+      extensions: [baseExt(), markdown(), collabC.of([]), roBody.of([]), EditorView.contentAttributes.of({ "aria-label": "Tekst (Markdown)" }), EditorView.updateListener.of((u) => {
         if (u.docChanged) { S.body = u.state.doc.toString(); changed(); }
+        if (u.docChanged && u.transactions.some((t) => t.isUserEvent("input") || t.isUserEvent("delete") || t.isUserEvent("paste") || t.isUserEvent("move"))) liveTyping();
         if (u.docChanged || u.selectionSet || u.focusChanged) showContext();
       })],
     }),
@@ -279,7 +284,7 @@ function makeEditors() {
     parent: $("#ed-style"),
     state: EditorState.create({
       doc: S.style,
-      extensions: [baseExt(), css(), EditorView.contentAttributes.of({ "aria-label": "Stil (CSS)" }), EditorView.updateListener.of((u) => {
+      extensions: [baseExt(), css(), roStyle.of([]), EditorView.contentAttributes.of({ "aria-label": "Stil (CSS)" }), EditorView.updateListener.of((u) => {
         if (u.docChanged) { S.style = u.state.doc.toString(); changed(); }
       })],
     }),
@@ -293,8 +298,15 @@ function makeEditors() {
   new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 }
 function setEditor(ed, text) {
-  if (ed.state.doc.toString() === text) return;
-  ed.dispatch({ changes: { from: 0, to: ed.state.doc.length, insert: text } });
+  const cur = ed.state.doc.toString();
+  if (cur === text) return;
+  // Only the part that changed: keeps the cursor, the undo steps and, when
+  // editing live, what the others write elsewhere.
+  let a = 0;
+  while (a < cur.length && a < text.length && cur[a] === text[a]) a++;
+  let b = 0;
+  while (b < cur.length - a && b < text.length - a && cur[cur.length - 1 - b] === text[text.length - 1 - b]) b++;
+  ed.dispatch({ changes: { from: a, to: cur.length - b, insert: text.slice(a, text.length - b) } });
 }
 function syncEditors() {
   quiet = true;
@@ -388,6 +400,7 @@ const refresh = () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(re
 const pushToHost = debounce(() => { if (HOST && HOST.documentMode && HOST.change) HOST.change(assemble()); }, 400);
 function changed() {
   if (quiet) return;
+  if (live && !liveApplying) live.pushLocal();
   pushToHost();
   if (S.layout) { S.layout = null; toast("Den gemte opsætning (layout-sektionen) er fjernet, fordi dokumentet er ændret."); }
   if (S.signature && !S.signatureWarned) { S.signatureWarned = true; toast("Dokumentet er signeret. Ændringer kan gøre signaturen ugyldig."); }
@@ -417,6 +430,7 @@ function render() {
     view.update(text);
     peUnits = null;
     peRendered = { text, info, toc: S.tocMap };
+    if (live) setTimeout(drawPresence, 0);
     $("#preview").classList.remove("stale");
   } else {
     $("#preview").classList.add("stale");
@@ -846,6 +860,7 @@ function peClose(commit) {
   if (!peBox) return;
   const b = peBox; peBox = null;
   if (commit) b.commit(); else b.el.remove();
+  if (live) live.lock(null);
 }
 function peWrite(fn) {
   const lines = S.body.split("\n");
@@ -859,6 +874,9 @@ function peWrite(fn) {
 
 function peOpen(u, pageEl, opts = {}) {
   peClose(true);
+  if (live && live.role === "read") { toast("Du har kun læseadgang."); return; }
+  const lockedBy = liveLockedBy(u);
+  if (lockedBy) { toast(`${lockedBy.name} skriver her lige nu.`); return; }
   const info = peRendered.info;
   const s = pageEl.clientWidth / info.width;
   const pi = Number(pageEl.dataset.index);
@@ -983,6 +1001,7 @@ function peOpen(u, pageEl, opts = {}) {
     },
   };
   peBox = box;
+  if (live && u) live.lock(u.bs, u.be);
   function tableOp(op) { box.op = op; peClose(true); }
   field.addEventListener("keydown", (e) => {
     if (cell && e.key === "Tab") {
@@ -1172,6 +1191,7 @@ function outsideMenu(e) { if (ctxEl && !ctxEl.contains(e.target)) closeMenu(); }
 /** items: [{label, run, icon, on, danger, disabled}] | "-" | {header}. */
 function showMenu(x, y, items) {
   closeMenu();
+  if (live && live.role === "read") { toast("Du har kun læseadgang."); return; }
   peClose(true);
   const menu = h("div", { class: "menu ctxmenu", role: "menu", tabindex: "-1" });
   for (const it of items) {
@@ -1310,6 +1330,7 @@ function insertBlock(def, at) {
   peWrite((L) => L.splice(at, 0, ...(at > 0 && (L[at - 1] || "").trim() ? [""] : []), ...md.split("\n"), ...((L[at] || "").trim() ? [""] : [])));
 }
 async function chooseBlock(at) {
+  if (live && live.role === "read") return toast("Du har kun læseadgang.");
   const list = blocks();
   const wrap = h("div", { class: "blk" });
   let chosen = null;
@@ -1544,6 +1565,205 @@ function peInit() {
     }
     return false;
   }
+}
+
+// ---------------------------------------------------------------- live editing with others
+let live = null, liveKeys = null, liveApplying = false, liveBound = false, liveTimer = null;
+function liveMe() {
+  let name = null, color = null;
+  try { name = localStorage.getItem("pmd.liveName"); color = localStorage.getItem("pmd.liveColor"); } catch {}
+  if (!name) { name = randomName(); try { localStorage.setItem("pmd.liveName", name); } catch {} }
+  if (!color) { color = randomColor(); try { localStorage.setItem("pmd.liveColor", color); } catch {} }
+  return { name, color };
+}
+const isFont = (a) => /^font\//.test(a.type) || FONTS[a.id];
+function liveLocal() {
+  return { style: S.style, meta: S.meta, form: S.form, assets: S.assets.filter((a) => !isFont(a)) };
+}
+function liveRemote(parts) {
+  liveApplying = true;
+  try {
+    if (parts.all) {
+      S.style = live.style.toString();
+      try { S.meta = JSON.parse(live.values.get("meta") || "[]"); } catch {}
+      try { S.form = JSON.parse(live.values.get("form") || "[]"); } catch {}
+      S.assets = [...S.assets.filter(isFont), ...live.assetList()];
+      if (!liveBound) {
+        // The text from the room into the editor, then tied to it.
+        quiet = true; setEditor(bodyEd, live.body.toString()); quiet = false;
+        S.body = live.body.toString();
+        liveBind();
+      }
+    }
+    if (parts.style != null) S.style = parts.style;
+    if (parts.meta) S.meta = parts.meta;
+    if (parts.form) S.form = parts.form;
+    if (parts.assets) S.assets = [...S.assets.filter(isFont), ...parts.assets];
+    quiet = true; setEditor(styleEd, S.style); quiet = false;
+    // Fonts are not sent: the built-in ones the style names are taken from here.
+    for (const m of S.style.matchAll(/url\(asset:([a-z0-9-]+)\)/g)) {
+      if (FONTS[m[1]] && !hasAsset(m[1])) S.assets.push({ id: m[1], type: "font/ttf", encoding: "base64", lines: b64Lines(fontBytes[Fonts.fileOf(m[1], usesLGC())]) });
+    }
+    fixFonts();
+    updateTitle();
+    refresh();
+  } finally { liveApplying = false; }
+}
+function liveBind() {
+  liveBound = true;
+  const undo = new Y.UndoManager(live.body);
+  bodyEd.dispatch({ effects: collabC.reconfigure([
+    yCollab(live.body, live.awareness, { undoManager: undo }),
+    Prec.highest(keymap.of(yUndoManagerKeymap)),
+    // Not where someone else is writing.
+    EditorState.transactionFilter.of((tr) => {
+      if (!tr.docChanged || !live || !(tr.isUserEvent("input") || tr.isUserEvent("delete") || tr.isUserEvent("paste") || tr.isUserEvent("move"))) return tr;
+      const locks = live.locks();
+      if (!locks.length) return tr;
+      let hit = null;
+      tr.changes.iterChangedRanges((fromA, toA) => {
+        const a = tr.startState.doc.lineAt(fromA).number - 1, b = tr.startState.doc.lineAt(toA).number - 1;
+        hit = hit || locks.find((l) => a <= l.to && b >= l.from);
+      });
+      if (hit) { toast(`${hit.name} skriver her lige nu.`); return []; }
+      return tr;
+    }),
+  ]) });
+}
+function liveStatus(s) {
+  const b = $("#btn-live");
+  b.hidden = !live;
+  b.classList.toggle("offline", s === "offline" || s === "connecting");
+  if (s && s.startsWith("error")) { toast(s.slice(7)); stopLive(); }
+  if (s === "live" && live && live.role === "read") liveReadOnly(true);
+  livePeople();
+}
+function liveReadOnly(on) {
+  document.body.classList.toggle("readonly", on);
+  bodyEd.dispatch({ effects: roBody.reconfigure(on ? EditorState.readOnly.of(true) : []) });
+  styleEd.dispatch({ effects: roStyle.reconfigure(on ? EditorState.readOnly.of(true) : []) });
+}
+function livePeople() {
+  const b = $("#btn-live");
+  if (!live) return;
+  const me = liveMe();
+  const all = [{ name: me.name, color: me.color }, ...live.others()];
+  const dots = b.querySelector(".dots");
+  dots.replaceChildren(...all.slice(0, 4).map((p) => h("i", { style: `background:${p.color}`, title: p.name }, p.name.slice(0, 1))));
+  b.title = (live.role === "read" ? "Kun læseadgang · " : "") + all.map((p) => p.name).join(", ");
+  b.querySelector(".tl").textContent = all.length > 1 ? `${all.length} her` : "Live";
+  drawPresence();
+}
+// The others on the pages: a frame where they write, a small flag where they are.
+function drawPresence() {
+  for (const el of document.querySelectorAll(".pe-remote")) el.remove();
+  if (!live || !peRendered) return;
+  const list = peMap() || [];
+  const info = peRendered.info;
+  const mark = (u, p, cls) => {
+    for (const b of u.boxes) {
+      const pg = document.querySelector(`#pages .pmdv-page[data-index="${b.page}"]`);
+      if (!pg) continue;
+      const s = pg.clientWidth / info.width;
+      pg.append(h("div", { class: "pe-remote " + cls, style: `--c:${p.color};left:${b.x0 * s - 6}px;top:${b.y0 * s - 4}px;width:${(b.x1 - b.x0) * s + 12}px;height:${(b.y1 - b.y0) * s + 8}px` },
+        h("span", {}, p.name)));
+      break;
+    }
+  };
+  const locked = new Set();
+  for (const l of live.locks()) for (const u of list) if (u.bs <= l.to && u.be >= l.from) { mark(u, l, "lock"); locked.add(u); }
+  for (const c of live.cursors()) {
+    const u = list.find((x) => x.bs <= c.line && x.be >= c.line);
+    if (u && !locked.has(u)) mark(u, c, "here");
+  }
+}
+function liveLockedBy(u) {
+  if (!live || !u) return null;
+  return live.locks().find((l) => u.bs <= l.to && u.be >= l.from) || null;
+}
+function liveTyping() {
+  if (!live || live.role !== "write") return;
+  const L = S.body.split("\n");
+  const line = bodyEd.state.doc.lineAt(bodyEd.state.selection.main.head).number - 1;
+  const c = chunkAt(L, line);
+  live.lock(c.s, c.e);
+  clearTimeout(liveTimer);
+  liveTimer = setTimeout(() => live && live.lock(null), 20000);
+}
+
+async function startLive() {
+  if (live) return liveDialog();
+  liveKeys = await newKeys();
+  live = new Live(liveKeys, { local: liveLocal, remote: liveRemote, status: liveStatus, peers: livePeople }, liveMe());
+  await live.start({ body: S.body, ...liveLocal() });
+  liveBind();
+  if (!HOST) window.history.replaceState(null, "", "#" + liveLinks(liveKeys).edit.split("#")[1]);
+  setTimeout(liveDialog, 250);
+}
+async function joinLive(link, ask = true) {
+  const keys = await parseLink(link);
+  if (!keys) return toast("Linket kan ikke bruges. Det skal være et live-link fra PMD Studio.");
+  if (ask && !(await confirmDiscard())) return;
+  stopLive(true);
+  resetState();
+  S.name = "Live.pmd";
+  liveKeys = keys;
+  liveBound = false;
+  live = new Live(keys, { local: liveLocal, remote: liveRemote, status: liveStatus, peers: livePeople }, liveMe());
+  await live.start(null);
+  if (!HOST) window.history.replaceState(null, "", location.pathname + location.search + "#" + link.replace(/^[^#]*#/, ""));
+}
+function stopLive(silent) {
+  if (!live) return;
+  live.stop();
+  live = null; liveBound = false;
+  bodyEd.dispatch({ effects: collabC.reconfigure([]) });
+  liveReadOnly(false);
+  $("#btn-live").hidden = true;
+  drawPresence();
+  if (!HOST && /rediger=|laes=/.test(location.hash)) window.history.replaceState(null, "", location.pathname + location.search);
+  if (!silent) toast("Du er ikke længere med i den live-deling. Dokumentet er stadig her.");
+}
+async function liveDialog() {
+  const me = liveMe();
+  const field = (label, value) => {
+    const input = h("input", { value, readonly: true, class: "live-link", onfocus: (e) => e.target.select() });
+    return h("div", { class: "live-row" }, h("label", {}, label), input,
+      h("button", { type: "button", onclick: async (e) => {
+        try { await navigator.clipboard.writeText(value); e.target.textContent = "Kopieret"; } catch { input.select(); document.execCommand("copy"); e.target.textContent = "Kopieret"; }
+      } }, "Kopiér"));
+  };
+  const name = h("input", { value: me.name, "aria-label": "Dit navn", maxlength: 30 });
+  const dot = h("button", { type: "button", class: "live-color", style: `background:${me.color}`, title: "Ny farve", onclick: () => {
+    const c = randomColor(); dot.style.background = c; try { localStorage.setItem("pmd.liveColor", c); } catch {} live && live.setName(null, c); livePeople();
+  } });
+  const saveName = () => {
+    const v = name.value.trim().replace(/\s+/g, "").slice(0, 30) || randomName();
+    try { localStorage.setItem("pmd.liveName", v); } catch {}
+    if (live) live.setName(v);
+    livePeople();
+  };
+  name.addEventListener("change", saveName);
+  const dice = h("button", { type: "button", title: "Find på et nyt navn", onclick: () => { name.value = randomName(); saveName(); } }, "🎲");
+  const kids = [h("h2", { style: "margin-top:0" }, "Del live")];
+  if (!live) {
+    kids.push(h("p", {}, "Andre med linket kan skrive med, og I kan se, hvor hinanden skriver."));
+  } else {
+    const l = liveLinks(liveKeys);
+    if (l.edit) kids.push(field("Kan rette", l.edit));
+    kids.push(field("Kan kun læse", l.read));
+    kids.push(h("ul", { class: "live-list" }, [{ name: me.name, color: me.color, you: true }, ...live.others()].map((p) =>
+      h("li", {}, h("i", { style: `background:${p.color}` }), p.name + (p.you ? " (dig)" : "")))));
+  }
+  kids.push(h("div", { class: "live-row" }, h("label", {}, "Dit navn"), dot, name, dice));
+  const r = await modal(h("div", { class: "live" }, ...kids), live ? [["Stop deling her", "stop"], ["Luk", "ok", "primary"]] : [["Annuller", "cancel"], ["Start deling", "start", "primary"]]);
+  saveName();
+  if (r === "start") startLive();
+  if (r === "stop") stopLive();
+}
+async function askJoin() {
+  const link = await ask("Indsæt live-linket", "");
+  if (link) joinLive(link.trim());
 }
 
 // ---------------------------------------------------------------- templates
@@ -2188,6 +2408,7 @@ function help() {
         row("Klik på et billede", "Skift billedet, ret beskrivelsen eller fjern det"),
         row("?", "Under teksten: hjælp til det, markøren står i"),
         row("Højreklik, eller tryk med to fingre", "En menu med det, der kan gøres lige dér: lav om til overskrift eller liste, flyt, dupliker, slet, juster kolonner og indsæt blokke"),
+        row("Del › Del live", "Skriv sammen med andre i realtid. Ét link kan rette, et andet kun læse. Alt er krypteret"),
         row("Indsæt › Blok med indhold", "Færdige blokke: brevhoved, modtager, hilsen, bånd til kanten, faktaboks, tabeller, tjekliste, tilmelding og meget mere"),
         row("Info", "Titel, forfatter, dato, sprog og dansk orddeling"),
         row("Formular", "Felter, svar og opsamling af svar fra mange filer til CSV")),
@@ -2387,6 +2608,9 @@ async function start() {
   }
   $("#btn-problems").onclick = () => $("#problems").classList.toggle("open");
   $("#btn-custom").onclick = () => ($("#custom").hidden ? openCustom() : closeCustom());
+  $("#btn-liveshare").addEventListener("click", () => (live ? liveDialog() : liveDialog()));
+  $("#btn-livejoin").addEventListener("click", askJoin);
+  $("#btn-live").onclick = liveDialog;
   $("#custom").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeCustom(); $("#btn-custom").focus(); } });
   // The on-screen keyboard makes the window lower: only a change of width
   // moves the text on the pages, so only that closes the editor there.
@@ -2473,7 +2697,8 @@ async function start() {
     const first = await HOST.initial();
     if (first) { await openText(first.text, first.name, null); S.hostRef = first.ref || null; }
   }
-  if (S.body) { /* already loaded by the host */ }
+  if (!HOST && /[#&](rediger|laes)=/.test(location.hash)) { await joinLive(location.href, false); }
+  else if (S.body) { /* already loaded by the host */ }
   else if (!(await loadDraft())) {
     const r = await md2pmd(STARTER, { loadFont: (f) => fontBytes[f], validate: (t) => pmdCheck.open(t) });
     load(r.text, "Velkommen.pmd");

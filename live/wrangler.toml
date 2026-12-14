@@ -1,0 +1,15 @@
+name = "pmd-studio-live"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+[vars]
+# The web app that may connect (the live links open it).
+ORIGINS = "https://rpaasch.github.io"

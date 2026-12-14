@@ -1,0 +1,8 @@
+{
+  "name": "pmd-studio-live",
+  "private": true,
+  "devDependencies": {
+    "wrangler": "^4"
+  },
+  "type": "module"
+}
