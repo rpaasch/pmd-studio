@@ -1476,27 +1476,35 @@ function peInit() {
     e.preventDefault();
     openMenuAt(e, pageEl);
   });
-  let hold = null;
+  // On a touch screen: tap with two fingers for the menu. Pressing and
+  // holding is left to the system, which selects text to copy.
+  let two = null, touchStart = 0;
   pages.addEventListener("touchstart", (e) => {
-    clearTimeout(hold && hold.timer);
-    const t = e.touches[0];
-    if (e.touches.length !== 1 || e.target.closest(".pe-box, input, textarea, .pmdv-bar")) { hold = null; return; }
-    const pageEl = e.target.closest(".pmdv-page");
-    if (!pageEl) return;
-    hold = { x: t.clientX, y: t.clientY, timer: setTimeout(() => {
-      hold.fired = true;
-      openMenuAt({ clientX: hold.x, clientY: hold.y, target: e.target }, pageEl);
-    }, 520) };
+    if (e.touches.length === 1) { touchStart = Date.now(); two = null; return; }
+    if (e.touches.length !== 2) { two = null; return; }
+    const [a, b] = e.touches;
+    two = { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2, t: Date.now(), target: e.target, moved: false, used: false };
   }, { passive: true });
   pages.addEventListener("touchmove", (e) => {
-    const t = e.touches[0];
-    if (hold && Math.hypot(t.clientX - hold.x, t.clientY - hold.y) > 10) { clearTimeout(hold.timer); hold = null; }
+    if (!two || e.touches.length !== 2) return;
+    const [a, b] = e.touches;
+    if (Math.hypot((a.clientX + b.clientX) / 2 - two.x, (a.clientY + b.clientY) / 2 - two.y) > 12) two.moved = true;
   }, { passive: true });
   pages.addEventListener("touchend", (e) => {
-    if (!hold) return;
-    clearTimeout(hold.timer);
-    if (hold.fired) { e.preventDefault(); e.stopImmediatePropagation(); }
-    hold = null;
+    if (!two) {
+      // A long press is the system's (selecting text), not a tap.
+      if (Date.now() - touchStart > 450) { e.stopImmediatePropagation(); tapped = Date.now(); }
+      return;
+    }
+    e.stopImmediatePropagation();
+    tapped = Date.now();
+    if (e.cancelable) e.preventDefault();
+    if (!two.used && !two.moved && Date.now() - two.t < 600) {
+      two.used = true;
+      const pageEl = two.target.closest && two.target.closest(".pmdv-page");
+      if (pageEl) openMenuAt({ clientX: two.x, clientY: two.y, target: two.target }, pageEl);
+    }
+    if (!e.touches.length) two = null;
   }, { capture: true, passive: false });
   function tap(e) {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return false;
@@ -2179,7 +2187,7 @@ function help() {
         row("Klik i en tabel", "Ret cellen. Knapperne laver nye rækker og kolonner, og Tab går til næste celle"),
         row("Klik på et billede", "Skift billedet, ret beskrivelsen eller fjern det"),
         row("?", "Under teksten: hjælp til det, markøren står i"),
-        row("Højreklik eller hold", "En menu med det, der kan gøres lige dér: lav om til overskrift eller liste, flyt, dupliker, slet, juster kolonner og indsæt blokke"),
+        row("Højreklik, eller tryk med to fingre", "En menu med det, der kan gøres lige dér: lav om til overskrift eller liste, flyt, dupliker, slet, juster kolonner og indsæt blokke"),
         row("Indsæt › Blok med indhold", "Færdige blokke: brevhoved, modtager, hilsen, bånd til kanten, faktaboks, tabeller, tjekliste, tilmelding og meget mere"),
         row("Info", "Titel, forfatter, dato, sprog og dansk orddeling"),
         row("Formular", "Felter, svar og opsamling af svar fra mange filer til CSV")),
