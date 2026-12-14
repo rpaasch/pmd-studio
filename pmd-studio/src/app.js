@@ -26,6 +26,7 @@ const { collect } = require("../../pmd-tools/src/collect");
 const Look = require("./appearance");
 const PE = require("./page-edit");
 const TB = require("./table-ops");
+const { blocks } = require("./blocks");
 const { templates } = require("./templates");
 const TOC = require("./toc");
 const Problems = require("./problems");
@@ -916,6 +917,19 @@ function peOpen(u, pageEl, opts = {}) {
       btn(svgIcon(TICONS.colDel, "pe-ic"), "Slet kolonnen", () => tableOp("colDel"))) : null,
     u && !raw && !cell ? btn("Markdown", "Vis afsnittet som Markdown", () => { const uu = u; peClose(true); requestAnimationFrame(() => { const m = peMap(); const again = m && m.find((x) => x.bs === uu.bs); peOpen(again || uu, pageEl.isConnected ? pageEl : document.querySelector(`.pmdv-page[data-index="${pi}"]`), { raw: true }); }); }, "pe-md") : null,
     h("span", { class: "pe-sp" }),
+    u ? btn("⋯", "Flere valg", (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      const uu = u, pg = pageEl;
+      peClose(true);
+      requestAnimationFrame(() => {
+        const m = peMap() || [];
+        const again = m.find((x) => x.bs === uu.bs && x.col === uu.col) || uu;
+        const bx = again.boxes[0];
+        const pr = pg.getBoundingClientRect(), sc = pr.width / peRendered.info.width;
+        const fake = { clientX: pr.left + ((bx.x0 + bx.x1) / 2) * sc, clientY: pr.top + ((bx.y0 + bx.y1) / 2) * sc, target: pg };
+        showMenu(r.left, r.bottom + 4, menuAt(fake, pg));
+      });
+    }, "pe-more") : null,
     btn("Annuller", "Annuller (Esc)", () => peClose(false), "pe-cancel"),
     btn("Færdig", "Færdig (⌘Enter)", () => peClose(true), "pe-ok primary"));
   el.append(bar, field);
@@ -1149,6 +1163,291 @@ function peOpenCell(line, col) {
   if (pg) { peOpen(u, pg); pg.scrollIntoView({ block: "nearest" }); }
 }
 
+// ---------------------------------------------------------------- menus on the pages
+// Right-click (or press and hold on a touch screen) anywhere on a page: a menu
+// with what can be done just there.
+let ctxEl = null;
+function closeMenu() { if (ctxEl) { ctxEl.remove(); ctxEl = null; removeEventListener("pointerdown", outsideMenu, true); } }
+function outsideMenu(e) { if (ctxEl && !ctxEl.contains(e.target)) closeMenu(); }
+/** items: [{label, run, icon, on, danger, disabled}] | "-" | {header}. */
+function showMenu(x, y, items) {
+  closeMenu();
+  peClose(true);
+  const menu = h("div", { class: "menu ctxmenu", role: "menu", tabindex: "-1" });
+  for (const it of items) {
+    if (!it) continue;
+    if (it === "-") { if (menu.lastChild && menu.lastChild.nodeName !== "HR") menu.append(h("hr")); continue; }
+    if (it.header) { menu.append(h("div", { class: "ctx-head" }, it.header)); continue; }
+    menu.append(h("button", { type: "button", role: "menuitem", class: (it.danger ? "danger " : "") + (it.on ? "on" : ""), disabled: !!it.disabled,
+      onclick: () => { closeMenu(); it.run(); } },
+      it.icon ? svgIcon(it.icon, "ic-wrap") : h("span", { class: "ic-wrap" }, it.on ? "✓" : ""), h("span", {}, it.label)));
+  }
+  while (menu.lastChild && menu.lastChild.nodeName === "HR") menu.lastChild.remove();
+  document.body.append(menu);
+  ctxEl = menu;
+  if (narrow()) menu.classList.add("sheet");
+  else {
+    const w = menu.offsetWidth, hh = menu.offsetHeight;
+    menu.style.left = Math.max(6, Math.min(innerWidth - w - 6, x)) + "px";
+    menu.style.top = Math.max(6, Math.min(innerHeight - hh - 6, y)) + "px";
+  }
+  setTimeout(() => addEventListener("pointerdown", outsideMenu, true), 0);
+  const list = () => [...menu.querySelectorAll("[role=menuitem]:not([disabled])")];
+  menu.addEventListener("keydown", (e) => {
+    const l = list(), i = l.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); closeMenu(); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); l[(i + 1) % l.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); l[(i - 1 + l.length) % l.length].focus(); }
+  });
+  (list()[0] || menu).focus({ preventScroll: true });
+}
+
+// The top-level blocks of the text: paragraphs, lists, tables and ::: blocks.
+function chunks(L) {
+  const out = [];
+  let i = 0;
+  while (i < L.length) {
+    if (!L[i].trim()) { i++; continue; }
+    const s = i;
+    const fence = L[i].match(/^\s*(:{3,})\s*\S/);
+    if (fence) {
+      const n = fence[1].length;
+      i++;
+      while (i < L.length && !new RegExp(`^\\s*:{${n}}\\s*$`).test(L[i])) i++;
+      out.push({ s, e: Math.min(i, L.length - 1) });
+      i++;
+      continue;
+    }
+    while (i + 1 < L.length && L[i + 1].trim() && !/^\s*:{3,}/.test(L[i + 1])) i++;
+    out.push({ s, e: i });
+    i++;
+  }
+  return out;
+}
+const chunkAt = (L, line) => chunks(L).find((c) => c.s <= line && line <= c.e) || { s: line, e: line };
+
+// Moving, copying and removing: list items one at a time, everything else as the block it is in.
+function unitRange(L, u) {
+  if (u.ctx && u.ctx.list) return { s: u.bs, e: u.be, item: true };
+  return chunkAt(L, u.bs);
+}
+function moveUnit(u, dir) {
+  peWrite((L) => {
+    const r = unitRange(L, u);
+    if (r.item) {
+      const items = (peUnits || []).filter((x) => x.ctx && x.ctx.list).sort((a, b) => a.bs - b.bs);
+      const i = items.findIndex((x) => x.bs === u.bs);
+      const o = items[i + dir];
+      if (!o || (dir < 0 ? o.be + 1 !== u.bs : u.be + 1 !== o.bs)) return toast(dir < 0 ? "Punktet står allerede øverst." : "Punktet står allerede nederst.");
+      const [a, b] = dir < 0 ? [o, u] : [u, o];
+      const A = L.slice(a.bs, a.be + 1), B = L.slice(b.bs, b.be + 1);
+      L.splice(a.bs, b.be - a.bs + 1, ...B, ...A);
+      return;
+    }
+    const all = chunks(L), i = all.findIndex((c) => c.s === r.s);
+    const o = all[i + dir];
+    if (!o) return toast(dir < 0 ? "Blokken står allerede øverst." : "Blokken står allerede nederst.");
+    const [a, b] = dir < 0 ? [o, all[i]] : [all[i], o];
+    const A = L.slice(a.s, a.e + 1), B = L.slice(b.s, b.e + 1);
+    L.splice(a.s, b.e - a.s + 1, ...B, "", ...A);
+  });
+}
+function duplicateUnit(u) {
+  peWrite((L) => {
+    const r = unitRange(L, u);
+    const copy = L.slice(r.s, r.e + 1);
+    L.splice(r.e + 1, 0, ...(r.item ? [] : [""]), ...copy);
+  });
+}
+function deleteUnit(u) {
+  peWrite((L) => { const r = unitRange(L, u); L.splice(r.s, r.e - r.s + 1); });
+  toast("Slettet. ⌘Z fortryder i teksten.");
+}
+// A paragraph, heading, list item or quote made into another of them.
+function convertUnit(u, to) {
+  peWrite((L) => {
+    const lines = L.slice(u.bs, u.be + 1);
+    const content = lines.map((l, i) => (i ? l.replace(/^\s*(>\s?)*\s*/, "") : l.slice(PE.prefixOf(l).length)));
+    const indent = (PE.prefixOf(lines[0]).match(/^\s*/) || [""])[0];
+    let out;
+    if (to.startsWith("h")) out = ["#".repeat(Number(to[1])) + " " + content.map((c) => c.replace(/\\$/, "")).join(" ")];
+    else if (to === "ul" || to === "ol") out = content.map((c, i) => (i ? "  " : (to === "ul" ? "- " : "1. ")) + c);
+    else if (to === "quote") out = content.map((c) => "> " + c);
+    else out = content;
+    if (to === "ul" || to === "ol") out = out.map((l) => indent + l);
+    // Out of a list, or into one: blank lines keep it apart from what is around it.
+    const wasList = u.ctx && u.ctx.list, isList = to === "ul" || to === "ol";
+    if (wasList !== isList) {
+      if (u.be + 1 < L.length && L[u.be + 1].trim()) out.push("");
+      if (u.bs > 0 && L[u.bs - 1].trim()) out.unshift("");
+    }
+    L.splice(u.bs, u.be - u.bs + 1, ...out);
+  });
+}
+function unitKind(u) {
+  if (u.type === "heading") return "h" + u.level;
+  if (u.ctx && u.ctx.list) return u.ctx.list;
+  if (/^\s*>/.test(S.body.split("\n")[u.bs] || "")) return "quote";
+  return "p";
+}
+
+// Blocks with content, from blocks.js.
+function addBlockCss(css) {
+  if (!css) return;
+  const look = Look.parse(S.style);
+  const rest = Look.strip(S.style);
+  const add = css.split("\n").filter((r) => !rest.includes(r.trim()));
+  if (!add.length) return;
+  const next = (rest ? rest.replace(/\s*$/, "\n") : "") + add.join("\n");
+  S.style = look ? Look.apply(next, look, S.meta) : next + "\n";
+  quiet = true; setEditor(styleEd, S.style); quiet = false;
+}
+function insertBlock(def, at) {
+  for (const a of def.assets || []) if (!hasAsset(a.id)) S.assets.push(a);
+  addBlockCss(def.css);
+  const md = typeof def.md === "function" ? def.md() : def.md;
+  if (at == null) { insertText(md, true); changed(); return; }
+  peWrite((L) => L.splice(at, 0, ...(at > 0 && (L[at - 1] || "").trim() ? [""] : []), ...md.split("\n"), ...((L[at] || "").trim() ? [""] : [])));
+}
+async function chooseBlock(at) {
+  const list = blocks();
+  const wrap = h("div", { class: "blk" });
+  let chosen = null;
+  const dlg = modal(h("div", {}, h("h2", { style: "margin-top:0" }, "Indsæt blok"), wrap), [["Annuller", "cancel"]]);
+  const groups = [...new Set(list.map((b) => b.group))];
+  for (const g of groups) {
+    const grid = h("div", { class: "blk-grid" });
+    wrap.append(h("h3", {}, g), grid);
+    for (const b of list.filter((x) => x.group === g)) {
+      const thumb = h("div", { class: "blk-thumb" });
+      grid.append(h("button", { type: "button", class: "blk-card", onclick: () => { chosen = b; document.querySelector("dialog.modal").close("ok"); } },
+        thumb, h("b", {}, b.name), h("small", {}, b.desc)));
+      setTimeout(() => {
+        // The block alone on a page, in this document's look.
+        const saved = { body: S.body, style: S.style, assets: S.assets, tocMap: S.tocMap };
+        try {
+          S.body = typeof b.md === "function" ? b.md() : b.md;
+          S.assets = [...S.assets, ...(b.assets || []).filter((a) => !hasAsset(a.id))];
+          const look = Look.parse(S.style);
+          if (b.css) S.style = look ? Look.apply(Look.strip(S.style) + "\n" + b.css, look, S.meta) : S.style + "\n" + b.css;
+          const info = pmdThumb.open(assemble({ hyphenate: false }));
+          if (info.valid) {
+            thumb.innerHTML = pmdThumb.page(0);
+            // Only the top of the page, without most of the margin: the block itself.
+            const svg = thumb.querySelector("svg"), m = (Number(lookSettings().margin) || 25) * 72 / 25.4;
+            if (svg) { svg.setAttribute("viewBox", `${m / 2} ${m * 0.6} ${info.width - m} ${(info.width - m) * 110 / 210}`); svg.removeAttribute("width"); svg.removeAttribute("height"); }
+          }
+        } catch (e) { console.warn(e); }
+        Object.assign(S, saved);
+      }, 0);
+    }
+  }
+  if ((await dlg) !== "ok" || !chosen) return;
+  insertBlock(chosen, at);
+}
+
+/** What the menu offers at a point on a page. */
+function menuAt(e, pageEl) {
+  const list = peMap() || [];
+  const r = pageEl.getBoundingClientRect(), s = r.width / peRendered.info.width;
+  const pi = Number(pageEl.dataset.index), x = (e.clientX - r.left) / s, y = (e.clientY - r.top) / s;
+  const items = [];
+  const img = [...pageEl.querySelectorAll("svg image")].find((im) => { const b = im.getBoundingClientRect(); return e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom; });
+  const mPt = (Number(lookSettings().margin) || 20) * 72 / 25.4;
+  const i = PE.hit(list, pi, x, y);
+  const u = i !== null ? list[i] : null;
+  const L = S.body.split("\n");
+  const after = u ? unitRange(L, u).e + 1 : L.length;
+  const insertItems = [
+    "-", { header: "Indsæt efter" },
+    { label: "Afsnit", icon: '<path d="M6 7h12M6 11h12M6 15h8"/>', run: () => insertParagraphAfter(u, pageEl, after) },
+    { label: "Blok…", icon: '<rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M8 10h8M8 14h5"/>', run: () => chooseBlock(after) },
+    { label: "Billede…", icon: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>', run: () => insertImageAt(after) },
+    { label: "Tabel", icon: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M3.5 10h17M3.5 14.5h17M10 5v14"/>', run: () => insertBlock(blocks().find((b) => b.id === "table"), after) },
+  ];
+  if (img && !(u && u.type === "cell" && !u.text)) {
+    items.push({ header: "Billede" },
+      { label: "Skift billede, beskrivelse …", run: () => peImage(img, pageEl) });
+  }
+  if (!u && (y < mPt * 0.9 || y > peRendered.info.height - mPt * 0.9)) {
+    items.push({ header: y < mPt ? "Sidehoved" : "Sidefod" },
+      { label: "Sidehoved, sidefod og sidetal…", run: openCustom });
+    return items;
+  }
+  if (!u) {
+    items.push({ header: "Siden" },
+      { label: "Skriv et nyt afsnit", run: () => insertParagraphAfter(null, pageEl, L.length, y) },
+      { label: "Indsæt blok…", run: () => chooseBlock(L.length) },
+      { label: "Indsæt billede…", run: () => insertImageAt(L.length) },
+      "-", { label: "Tilpas udseendet…", run: openCustom });
+    return items;
+  }
+  if (u.type === "cell") {
+    const t = TB.find(L, u.bs);
+    const a = t ? TB.alignOf(L, t, u.col) : "start";
+    const op = (name) => () => { peWrite((LL) => { const target = TABLE_OPS[name](LL, u); if (target) requestAnimationFrame(() => peOpenCell(target.line, target.col)); }); };
+    const align = (v) => () => peWrite((LL) => { const tt = TB.find(LL, u.bs); if (tt) TB.setAlign(LL, tt, u.col, v); });
+    items.push({ header: `Tabel · række ${u.row + 1}, kolonne ${u.col + 1}` },
+      { label: "Ret cellen", run: () => peOpen(u, pageEl) },
+      "-",
+      { label: "Ny række over", icon: TICONS.rowAbove, run: op("rowAbove") },
+      { label: "Ny række under", icon: TICONS.rowBelow, run: op("rowBelow") },
+      { label: "Ny kolonne til venstre", icon: TICONS.colLeft, run: op("colLeft") },
+      { label: "Ny kolonne til højre", icon: TICONS.colRight, run: op("colRight") },
+      "-", { header: "Kolonnen" },
+      { label: "Venstrestillet", icon: '<path d="M5 7h14M5 11h9M5 15h14M5 19h9"/>', on: a === "start", run: align("start") },
+      { label: "Centreret", icon: '<path d="M5 7h14M7.5 11h9M5 15h14M7.5 19h9"/>', on: a === "center", run: align("center") },
+      { label: "Højrestillet", icon: '<path d="M5 7h14M10 11h9M5 15h14M10 19h9"/>', on: a === "end", run: align("end") },
+      "-",
+      { label: "Slet rækken", icon: TICONS.rowDel, run: op("rowDel"), disabled: u.head },
+      { label: "Slet kolonnen", icon: TICONS.colDel, run: op("colDel") },
+      { label: "Slet hele tabellen", danger: true, run: () => peWrite((LL) => { const c = chunkAt(LL, u.bs); LL.splice(c.s, c.e - c.s + 1); }) },
+      ...insertItems);
+    return items;
+  }
+  const kind = unitKind(u);
+  const name = { p: "Afsnit", h1: "Overskrift 1", h2: "Overskrift 2", h3: "Overskrift 3", h4: "Overskrift 4", ul: "Punkt", ol: "Nummereret punkt", quote: "Citat" }[kind] || "Tekst";
+  items.push({ header: name },
+    { label: "Ret teksten", run: () => peOpen(u, pageEl) });
+  if (u.kind === "rich") {
+    items.push("-", { header: "Lav om til" },
+      ...[["p", "Afsnit"], ["h1", "Overskrift 1"], ["h2", "Overskrift 2"], ["h3", "Overskrift 3"], ["ul", "Punktliste"], ["ol", "Nummereret liste"], ["quote", "Citat"]]
+        .map(([k, label]) => ({ label, on: kind === k, run: () => convertUnit(u, k) })));
+  }
+  items.push("-",
+    { label: "Flyt op", icon: '<path d="M12 19V5M6 11l6-6 6 6"/>', run: () => moveUnit(u, -1) },
+    { label: "Flyt ned", icon: '<path d="M12 5v14M6 13l6 6 6-6"/>', run: () => moveUnit(u, 1) },
+    { label: "Dupliker", icon: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>', run: () => duplicateUnit(u) },
+    { label: "Slet", danger: true, icon: '<path d="M5 7h14M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>', run: () => deleteUnit(u) },
+    ...insertItems,
+    "-", { label: "Vis som Markdown", run: () => peOpen(u, pageEl, { raw: true }) });
+  return items;
+}
+function insertParagraphAfter(u, pageEl, at, yPt) {
+  const look = lookSettings();
+  const size = Number(look.fontSize) || 11;
+  const b = u && u.boxes[u.boxes.length - 1];
+  const y0 = b ? b.y1 + size * 0.8 : yPt || 80;
+  const pg = b ? document.querySelector(`#pages .pmdv-page[data-index="${b.page}"]`) || pageEl : pageEl;
+  peOpen(null, pg, { html: "", insertAt: at, at: { page: Number(pg.dataset.index), x0: 0, y0, x1: 0, y1: y0 + size, size } });
+}
+async function insertImageAt(at) {
+  const [f] = await pickFiles({ accept: "image/png,image/jpeg,image/svg+xml", multiple: false });
+  if (!f) return;
+  const data = await readImage(f);
+  if (!data) return;
+  const id = uniqueId(f.name.replace(/\.[^.]+$/, ""));
+  S.assets.push({ id, ...data });
+  const alt = await altDialog(id, "", "");
+  if (alt === null) { S.assets = S.assets.filter((a) => a.id !== id); return; }
+  peWrite((L) => L.splice(at, 0, ...(at > 0 && (L[at - 1] || "").trim() ? [""] : []), `![${escAlt(alt)}](asset:${id})`, ...((L[at] || "").trim() ? [""] : [])));
+}
+function openMenuAt(e, pageEl) {
+  if ($("#preview").classList.contains("stale")) { toast("Ret fejlen i teksten først."); return; }
+  if (!peMap()) return;
+  showMenu(e.clientX, e.clientY, menuAt(e, pageEl));
+}
+
 function peInit() {
   const pages = $("#pages");
   let down = null;
@@ -1170,6 +1469,35 @@ function peInit() {
     if (Date.now() - tapped < 800) return;
     tap(e);
   });
+  // The menu: right-click, or press and hold on a touch screen.
+  pages.addEventListener("contextmenu", (e) => {
+    const pageEl = e.target.closest(".pmdv-page");
+    if (!pageEl || e.target.closest("input, textarea, .pe-box")) return;
+    e.preventDefault();
+    openMenuAt(e, pageEl);
+  });
+  let hold = null;
+  pages.addEventListener("touchstart", (e) => {
+    clearTimeout(hold && hold.timer);
+    const t = e.touches[0];
+    if (e.touches.length !== 1 || e.target.closest(".pe-box, input, textarea, .pmdv-bar")) { hold = null; return; }
+    const pageEl = e.target.closest(".pmdv-page");
+    if (!pageEl) return;
+    hold = { x: t.clientX, y: t.clientY, timer: setTimeout(() => {
+      hold.fired = true;
+      openMenuAt({ clientX: hold.x, clientY: hold.y, target: e.target }, pageEl);
+    }, 520) };
+  }, { passive: true });
+  pages.addEventListener("touchmove", (e) => {
+    const t = e.touches[0];
+    if (hold && Math.hypot(t.clientX - hold.x, t.clientY - hold.y) > 10) { clearTimeout(hold.timer); hold = null; }
+  }, { passive: true });
+  pages.addEventListener("touchend", (e) => {
+    if (!hold) return;
+    clearTimeout(hold.timer);
+    if (hold.fired) { e.preventDefault(); e.stopImmediatePropagation(); }
+    hold = null;
+  }, { capture: true, passive: false });
   function tap(e) {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return false;
     if (e.target.closest("a, input, select, textarea, button, .pe-box, .pmdv-bar, .pmdv-field, .pmdv-link")) return false;
@@ -1851,6 +2179,8 @@ function help() {
         row("Klik i en tabel", "Ret cellen. Knapperne laver nye rækker og kolonner, og Tab går til næste celle"),
         row("Klik på et billede", "Skift billedet, ret beskrivelsen eller fjern det"),
         row("?", "Under teksten: hjælp til det, markøren står i"),
+        row("Højreklik eller hold", "En menu med det, der kan gøres lige dér: lav om til overskrift eller liste, flyt, dupliker, slet, juster kolonner og indsæt blokke"),
+        row("Indsæt › Blok med indhold", "Færdige blokke: brevhoved, modtager, hilsen, bånd til kanten, faktaboks, tabeller, tjekliste, tilmelding og meget mere"),
         row("Info", "Titel, forfatter, dato, sprog og dansk orddeling"),
         row("Formular", "Felter, svar og opsamling af svar fra mange filer til CSV")),
       h("h2", {}, "Genveje"),
@@ -2065,6 +2395,7 @@ async function start() {
     else if (v === "table") insertText("| Overskrift | Overskrift |\n|:--|:--|\n| Celle | Celle |", true);
     else if (v === "note") insertText("::: note\nTekst i en boks.\n:::", true);
     else if (v === "toc") insertTOC();
+    else if (v === "block") chooseBlock(document.body.dataset.view === "pages" ? S.body.split("\n").length : null);
     else if (v === "recalc") recalc();
   };
   for (const b of document.querySelectorAll("[data-insert]")) b.addEventListener("click", () => doInsert(b.dataset.insert));

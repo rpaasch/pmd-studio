@@ -7,6 +7,8 @@ En editor til Portable Markdown (.pmd) i browseren. Hele programmet er én HTML-
 - **Tilpas**: vælg visning (Markdown, begge eller kun siderne) og udseende med valg, der viser, hvad de gør, og en levende miniature af første side: papir, margener, skrift (Noto Serif/Sans), størrelse, linjeafstand, justering, farve, sidetal, sidehoved og sidefod, tabeller og dansk talformat. Valgene skrives som almindelig CSS i stilen.
 - **Ret direkte på siderne.** Klik på et afsnit, en overskrift eller et listepunkt, og ret det som almindelig tekst med fed, kursiv og links. Enter giver et nyt afsnit. Tryk på en tabelcelle for at rette den og lave nye rækker og kolonner, og på et billede for at skifte det. Felter åbnes som Markdown.
 - **Hjælp der, hvor du står.** Under teksten viser en linje, hvad markøren står i (tabel, overskrift, blok, felt …), med de knapper der passer og en kort forklaring bag ?.
+- **Menuer på siderne.** Højreklik, eller hold fingeren på en side: lav om til overskrift, liste eller citat, flyt op og ned, dupliker, slet, juster en kolonne til venstre, midt eller højre, og indsæt afsnit, billeder, tabeller og blokke.
+- **Blokke med indhold** under *Indsæt › Blok med indhold*: brevhoved med logo, modtager, dato, hilsen, bånd ud til papirets kant, faktaboks, citat, kontakt, tabeller, tidsplan, tjekliste, trin, billede med tekst, tilmelding og samtykke.
 - **Skabeloner med logo**: brev med brevhoved og nyhedsbrev, med sidefod og sidetal på hver side.
 - **Tekst, Info, Filer, Formular, Kilde og CSS.** Body, CSS og metadata redigeres hver for sig. Base64-fonte og billeder ligger under *Filer*, så de ikke fylder i teksten.
 - **Live sidevisning** med markerbar tekst, links og formularfelter, der kan udfyldes direkte.

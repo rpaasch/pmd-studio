@@ -109,4 +109,16 @@ function setCell(lines, row, col, text, cols) {
   lines[row] = join(c, tail);
 }
 
-module.exports = { split, join, find, columnAt, addRow, removeRow, addColumn, removeColumn, setCell };
+/** The alignment of a column: "start", "center" or "end". */
+function alignOf(lines, t, col) {
+  const d = split(lines[t.delim]).cells[col] || "";
+  return /^:-*:$/.test(d) ? "center" : /-:$/.test(d) ? "end" : "start";
+}
+function setAlign(lines, t, col, a) {
+  const { cells, tail } = split(lines[t.delim]);
+  const c = fit(cells, t.cols);
+  c[col] = a === "center" ? ":-:" : a === "end" ? "--:" : ":--";
+  lines[t.delim] = join(c, tail);
+}
+
+module.exports = { alignOf, setAlign, split, join, find, columnAt, addRow, removeRow, addColumn, removeColumn, setCell };

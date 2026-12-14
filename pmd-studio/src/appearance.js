@@ -95,6 +95,9 @@ function css(st, meta = []) {
     `h1, h2, h3 { color: ${accent}; }`,
     `a { color: ${accent}; }`,
     `note { border-inline-start: 2pt solid ${accent}; padding: 6pt 10pt; background-color: #f4f4f2; }`,
+    // A band to the edges of the paper: as wide as the page, with the margin inside it.
+    `kant { margin: 0 -${Number(st.margin) || 25}mm; padding: 7mm ${Number(st.margin) || 25}mm; background-color: ${accent}; color: #ffffff; }`,
+    `kant h1, kant h2, kant h3, kant a { color: #ffffff; }`,
     `pre, code { font-family: "Noto Sans Mono"${FB}; font-size: 0.88em; font-style: normal; }`,
     `pre { background-color: #f4f4f1; padding: 6pt 8pt; line-height: 1.3; text-align: start; }`
   );
