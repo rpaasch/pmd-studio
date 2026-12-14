@@ -1657,27 +1657,39 @@ function livePeople() {
   b.querySelector(".tl").textContent = all.length > 1 ? `${all.length} her` : "Live";
   drawPresence();
 }
-// The others on the pages: a frame where they write, a small flag where they are.
+// The others on the pages: one frame with their name around what they are
+// writing in, or a thin line by the paragraph where their cursor is.
 function drawPresence() {
   for (const el of document.querySelectorAll(".pe-remote")) el.remove();
   if (!live || !peRendered) return;
   const list = peMap() || [];
   const info = peRendered.info;
-  const mark = (u, p, cls) => {
-    for (const b of u.boxes) {
-      const pg = document.querySelector(`#pages .pmdv-page[data-index="${b.page}"]`);
+  const mark = (units, p, cls) => {
+    const pages = new Map();
+    for (const u of units) for (const b of u.boxes) {
+      const r = pages.get(b.page) || { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+      r.x0 = Math.min(r.x0, b.x0); r.y0 = Math.min(r.y0, b.y0); r.x1 = Math.max(r.x1, b.x1); r.y1 = Math.max(r.y1, b.y1);
+      pages.set(b.page, r);
+    }
+    let first = true;
+    for (const [page, b] of [...pages].sort((a, c) => a[0] - c[0])) {
+      const pg = document.querySelector(`#pages .pmdv-page[data-index="${page}"]`);
       if (!pg) continue;
       const s = pg.clientWidth / info.width;
       pg.append(h("div", { class: "pe-remote " + cls, style: `--c:${p.color};left:${b.x0 * s - 6}px;top:${b.y0 * s - 4}px;width:${(b.x1 - b.x0) * s + 12}px;height:${(b.y1 - b.y0) * s + 8}px` },
-        h("span", {}, p.name)));
-      break;
+        first ? h("span", {}, p.name) : null));
+      first = false;
     }
   };
-  const locked = new Set();
-  for (const l of live.locks()) for (const u of list) if (u.bs <= l.to && u.be >= l.from) { mark(u, l, "lock"); locked.add(u); }
+  const busy = new Set();
+  for (const l of live.locks()) {
+    const units = list.filter((u) => u.bs <= l.to && u.be >= l.from);
+    if (units.length) { mark(units, l, "lock"); busy.add(l.name); }
+  }
   for (const c of live.cursors()) {
+    if (busy.has(c.name)) continue;
     const u = list.find((x) => x.bs <= c.line && x.be >= c.line);
-    if (u && !locked.has(u)) mark(u, c, "here");
+    if (u) { mark([u], c, "here"); busy.add(c.name); }
   }
 }
 function liveLockedBy(u) {
@@ -1686,10 +1698,13 @@ function liveLockedBy(u) {
 }
 function liveTyping() {
   if (!live || live.role !== "write") return;
+  // The paragraph the cursor is in: its lines up to a blank line or a ::: line.
   const L = S.body.split("\n");
   const line = bodyEd.state.doc.lineAt(bodyEd.state.selection.main.head).number - 1;
-  const c = chunkAt(L, line);
-  live.lock(c.s, c.e);
+  const inside = (i) => i >= 0 && i < L.length && L[i].trim() && !/^\s*:{2,}/.test(L[i]);
+  let a = line, b = line;
+  if (inside(line)) { while (inside(a - 1)) a--; while (inside(b + 1)) b++; }
+  live.lock(a, b);
   clearTimeout(liveTimer);
   liveTimer = setTimeout(() => live && live.lock(null), 20000);
 }
