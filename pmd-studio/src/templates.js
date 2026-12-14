@@ -2,6 +2,7 @@
 // its own and settings for the Tilpas panel.
 
 const { DEFAULTS } = require("./appearance");
+const pictures = require("./template-assets");
 
 const MONTHS = ["januar", "februar", "marts", "april", "maj", "juni", "juli", "august", "september", "oktober", "november", "december"];
 function today() {
@@ -62,6 +63,84 @@ Med venlig hilsen
 
 Dit navn
 :::`,
+    },
+    {
+      id: "letterhead",
+      name: "Brev med logo",
+      desc: "Brevhoved med logo og afsender, sidefod på hver side.",
+      file: "Brev.pmd",
+      meta: [["title", "Brev"], ["lang", "da"], ["date", t.iso]],
+      settings: { ...DEFAULTS, bodyFont: "sans", fontSize: 10.5, accent: "#2e6e5a", align: "start", pageNumbers: "bottom-right", pageFormat: "side-n-af-m", firstPage: true, footerText: "Firmanavn · Adresse · Telefon · www.example.dk" },
+      css: `brevhoved { margin-bottom: 2.5em; }\nbrevhoved th, brevhoved td { border: none; font-weight: 400; padding: 0; }\nbrevhoved th { font-size: 1pt; }\nbrevhoved img { width: 48mm; }\nbrevhoved table { width: 100%; font-size: 0.9em; color: #555555; }\ndato { text-align: end; margin-top: 1.5em; margin-bottom: 2em; }\nhilsen { margin-top: 2.2em; }`,
+      assets: [pictures.logo()],
+      body: `:::: brevhoved
+::: table
+| | |
+|:--|--:|
+| ![Logo](asset:logo) | **Firmanavn** |
+| ^ | Adresse |
+| ^ | Postnummer og by |
+| ^ | Telefon og e-mail |
+:::
+::::
+
+Modtagerens navn\\
+Adresse\\
+Postnummer og by
+
+::: dato
+${t.long.replace(". ", "\\. ")}
+:::
+
+**Emne: Skriv emnet her**
+
+Kære modtager
+
+Skriv brevets indhold her. Tryk på logoet på siden for at skifte det ud med jeres eget.
+
+Sidefoden med firmanavn, adresse og sidetal står nederst på hver side. Den rettes under *Tilpas › Sidefod*.
+
+::: hilsen
+Med venlig hilsen
+
+Dit navn\\
+Titel
+:::`,
+    },
+    {
+      id: "newsletter",
+      name: "Nyhedsbrev",
+      desc: "Logo og titel øverst, nyheder i afsnit, sidehoved og sidefod.",
+      file: "Nyhedsbrev.pmd",
+      meta: [["title", "Nyhedsbrev"], ["lang", "da"], ["date", t.iso]],
+      settings: { ...DEFAULTS, bodyFont: "serif", headingFont: "sans", accent: "#2e6e5a", pageNumbers: "bottom-center", pageFormat: "side-n-af-m", header: "title-date", firstPage: false, footerText: "Afsender · www.example.dk" },
+      css: `masthead { margin-bottom: 1.5em; }\nmasthead th, masthead td { border: none; padding: 0; font-weight: 400; }\nmasthead img { width: 36mm; }\nmasthead table { width: 100%; }\nindledning { font-size: 1.12em; color: #444444; margin-bottom: 1.5em; }`,
+      assets: [pictures.logo()],
+      body: `::: masthead
+| ![Logo](asset:logo) | **Nyhedsbrev** ${MONTHS[t.d.getMonth()]} ${t.d.getFullYear()} |
+|:--|--:|
+:::
+
+# Overskrift på månedens nyhedsbrev
+
+::: indledning
+En kort indledning, der fortæller, hvad brevet handler om.
+:::
+
+## Første nyhed
+
+Skriv nyheden her. Tryk på teksten på siden for at rette den, og på logoet for at skifte det.
+
+## Anden nyhed
+
+Endnu en nyhed. Under *Tilpas* vælger du skrift, farve, sidehoved og sidefod.
+
+## Kalender
+
+| Dato | Hvad |
+|:--|:--|
+| 1. januar | Noget der sker |
+| 15. januar | Noget andet |`,
     },
     {
       id: "minutes",

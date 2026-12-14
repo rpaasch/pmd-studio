@@ -5,7 +5,9 @@ En editor til Portable Markdown (.pmd) i browseren. Hele programmet er én HTML-
 - **Selvopdaterende indholdsfortegnelse:** `::: indholdsfortegnelse` + `:::` i teksten bliver til en tabel med links og sidetal for overskrifter på niveau 2 og 3 (`{niveauer=2}` for kun niveau 2), hver gang filen vises eller gemmes. Når filen åbnes igen, står kun den tomme blok i editoren.
 - **Skabeloner** under Ny: brev, mødereferat, rapport med indholdsfortegnelse, tilmelding og faktura med formler.
 - **Tilpas**: vælg visning (Markdown, begge eller kun siderne) og udseende med valg, der viser, hvad de gør, og en levende miniature af første side: papir, margener, skrift (Noto Serif/Sans), størrelse, linjeafstand, justering, farve, sidetal, sidehoved og sidefod, tabeller og dansk talformat. Valgene skrives som almindelig CSS i stilen.
-- **Ret direkte på siderne.** Klik på et afsnit, en overskrift eller et listepunkt, og ret det som almindelig tekst med fed, kursiv og links. Enter giver et nyt afsnit. Tabeller og felter åbnes som Markdown.
+- **Ret direkte på siderne.** Klik på et afsnit, en overskrift eller et listepunkt, og ret det som almindelig tekst med fed, kursiv og links. Enter giver et nyt afsnit. Tryk på en tabelcelle for at rette den og lave nye rækker og kolonner, og på et billede for at skifte det. Felter åbnes som Markdown.
+- **Hjælp der, hvor du står.** Under teksten viser en linje, hvad markøren står i (tabel, overskrift, blok, felt …), med de knapper der passer og en kort forklaring bag ?.
+- **Skabeloner med logo**: brev med brevhoved og nyhedsbrev, med sidefod og sidetal på hver side.
 - **Tekst, Info, Filer, Formular, Kilde og CSS.** Body, CSS og metadata redigeres hver for sig. Base64-fonte og billeder ligger under *Filer*, så de ikke fylder i teksten.
 - **Live sidevisning** med markerbar tekst, links og formularfelter, der kan udfyldes direkte.
 - **Åbn og gem lokalt.** I Chrome og Edge skrives der direkte tilbage i filen (⌘S). I Safari og Firefox hentes filen i stedet. En kladde gemmes automatisk i browseren.

@@ -9,7 +9,7 @@
 
 const SHY = "­";
 // Inline content the rich editor can show and write back without loss.
-const RICH = new Set(["text", "strong", "emph", "code", "link", "softbreak"]);
+const RICH = new Set(["text", "strong", "emph", "code", "link", "softbreak", "hardbreak"]);
 
 function inlineText(content) {
   let s = "";
@@ -35,6 +35,7 @@ const hasAttrs = (b) => b.id || (b.attrs && Object.keys(b.attrs).length) || (b.c
 /** The editable units of a document body (from pmd.json().body), in order. */
 function units(body) {
   const out = [];
+  let tables = 0;
   const walk = (blocks, ctx) => {
     for (const b of blocks || []) {
       if (!b || typeof b !== "object") continue;
@@ -43,10 +44,19 @@ function units(body) {
         out.push({ kind: rich ? "rich" : "raw", type: b.type, level: b.level, line: b.line, content: b.content, text: inlineText(b.content), ctx });
       } else if (b.type === "list") {
         for (const item of b.items || []) walk(item, { list: b.ordered ? "ol" : "ul" });
-      } else if (b.type === "quote" || (b.type === "directive" && (b.children || []).some((c) => c.type === "paragraph" || c.type === "list" || c.type === "heading"))) {
-        walk(b.children, ctx);
       } else if (b.type === "directive" && b.name === "table") {
         walk((b.children || []).filter((c) => c.type === "table"), ctx);
+      } else if (b.type === "quote" || (b.type === "directive" && (b.children || []).length)) {
+        walk(b.children, ctx);
+      } else if (b.type === "table") {
+        // Every cell is a unit of its own, with its row and column.
+        const table = ++tables;
+        const rows = [...(b.head || []).map((r) => ({ ...r, head: true })), ...(b.rows || [])];
+        rows.forEach((r, ri) => (r.cells || []).forEach((cell, ci) => {
+          if (!Array.isArray(cell)) return; // joined to its neighbour
+          out.push({ kind: isRich(cell) ? "rich" : "raw", type: "cell", line: r.line, table, row: ri, col: ci, head: !!r.head,
+            cols: b.align ? b.align.length : (r.cells || []).length, content: cell, text: inlineText(cell), ctx });
+        }));
       } else if (b.line) {
         const text = allText(b).trim();
         if (text) out.push({ kind: "raw", type: b.type, line: b.line, text, ctx });
@@ -70,7 +80,9 @@ function locate(list, lines, first) {
     const s = u.line - first;
     const next = i + 1 < list.length ? list[i + 1].line - first : lines.length;
     let e = s;
-    if (u.type === "paragraph" || u.type === "heading") {
+    if (u.type === "cell") {
+      // one line
+    } else if (u.type === "paragraph" || u.type === "heading") {
       if (u.type === "paragraph") {
         while (e + 1 < next && e + 1 < lines.length && lines[e + 1].trim() && !FENCE.test(lines[e + 1]) && !STARTS.test(lines[e + 1])) e++;
       }
@@ -121,7 +133,52 @@ function place(list, pages, { width, height, margin = 56 }) {
       } else u.boxes.push({ page: pi, x0: x, y0, x1, y1, size });
     }
   });
+  grid(list);
   return list;
+}
+
+// Empty cells have no words to find them by: they get the columns' and the
+// rows' extent from their neighbours.
+function grid(list) {
+  const byTable = new Map();
+  for (const u of list) if (u.type === "cell") {
+    if (!byTable.has(u.table)) byTable.set(u.table, []);
+    byTable.get(u.table).push(u);
+  }
+  for (const cells of byTable.values()) {
+    const cols = new Map(), rows = new Map();
+    for (const u of cells) for (const b of u.boxes) {
+      const c = cols.get(u.col) || { x0: Infinity, x1: -Infinity };
+      c.x0 = Math.min(c.x0, b.x0); c.x1 = Math.max(c.x1, b.x1); cols.set(u.col, c);
+      const r = rows.get(u.row) || { page: b.page, y0: Infinity, y1: -Infinity, size: b.size };
+      if (r.page === b.page) { r.y0 = Math.min(r.y0, b.y0); r.y1 = Math.max(r.y1, b.y1); }
+      rows.set(u.row, r);
+    }
+    const nRows = Math.max(...cells.map((u) => u.row)) + 1;
+    const nCols = Math.max(...cells.map((u) => u.col)) + 1;
+    // Rows with no text: between their neighbours, or one line below the last.
+    for (let r = 0; r < nRows; r++) {
+      if (rows.has(r)) continue;
+      const prev = rows.get(r - 1);
+      if (!prev) continue;
+      const hgt = prev.y1 - prev.y0;
+      rows.set(r, { page: prev.page, y0: prev.y1 + hgt * 0.35, y1: prev.y1 + hgt * 1.35, size: prev.size });
+    }
+    // Columns with no text: after the one before, as wide as the gap allows.
+    for (let c = 0; c < nCols; c++) {
+      if (cols.has(c)) continue;
+      const prev = cols.get(c - 1), next = [...cols.entries()].filter(([k]) => k > c).sort((a, b) => a[0] - b[0])[0];
+      const x0 = prev ? prev.x1 + 6 : next ? next[1].x0 - 60 : 0;
+      const x1 = next ? next[1].x0 - 6 : x0 + 60;
+      cols.set(c, { x0, x1: Math.max(x1, x0 + 20) });
+    }
+    // Every cell is as wide as its column, so a tap between words finds it.
+    for (const u of cells) {
+      const c = cols.get(u.col), r = rows.get(u.row);
+      if (!c || !r) continue;
+      u.boxes = [{ page: r.page, x0: c.x0, y0: r.y0, x1: c.x1, y1: r.y1, size: r.size }];
+    }
+  }
 }
 
 /** The unit at a point on a page, or the nearest one on the same lines. */
@@ -149,6 +206,7 @@ function toHtml(content) {
   for (const n of content || []) {
     if (n.type === "text") s += escHtml((n.text || "").replaceAll(SHY, ""));
     else if (n.type === "softbreak") s += " ";
+    else if (n.type === "hardbreak") s += "<br>";
     else if (n.type === "strong") s += "<b>" + toHtml(n.content) + "</b>";
     else if (n.type === "emph") s += "<i>" + toHtml(n.content) + "</i>";
     else if (n.type === "code") s += "<code>" + escHtml(n.text || "") + "</code>";
@@ -173,11 +231,12 @@ function wrap(mark, inner) {
 function toMd(node) {
   let s = "";
   for (const c of node.childNodes) {
-    if (c.nodeType === 3) { s += escMd(c.data.replace(/[\s ]+/g, " ")); continue; }
+    // A line break typed in the editor can be a newline in the text (white-space: pre-wrap).
+    if (c.nodeType === 3) { s += c.data.split("\n").map((t) => escMd(t.replace(/[\s\u00a0]+/g, " "))).join("\\\n"); continue; }
     if (c.nodeType !== 1) continue;
     const tag = c.nodeName;
     const st = c.getAttribute && (c.getAttribute("style") || "");
-    if (tag === "BR") s += " ";
+    if (tag === "BR") s += c.nextSibling ? "\\\n" : "";
     else if (tag === "CODE") s += "`" + c.textContent.replace(/`/g, "") + "`";
     else if (tag === "A" && c.getAttribute("href")) s += "[" + toMd(c) + "](" + c.getAttribute("href").replace(/[()\s]/g, encodeURIComponent) + ")";
     else if (tag === "B" || tag === "STRONG" || /font-weight:\s*(bold|[6-9]00)/.test(st)) s += wrap("**", toMd(c));
@@ -188,9 +247,13 @@ function toMd(node) {
   return s;
 }
 function clean(md) {
-  md = md.replace(/ {2,}/g, " ").trim();
-  // Text that would start another kind of block.
-  return md.replace(/^(#{1,6}\s|[-+]\s|\d+[.)]\s|>|%|\|)/, "\\$1");
+  // Each line of a paragraph with line breaks on its own.
+  return md.split("\n").map((l, i, all) => {
+    l = l.replace(/ {2,}/g, " ").trim();
+    if (i < all.length - 1 && !l.endsWith("\\")) l += "\\";
+    // Text that would start another kind of block.
+    return l.replace(/^(#{1,6}\s|[-+]\s|\d+[.)]\s|>|%|\||:::)/, "\\$1");
+  }).filter((l, i, all) => l && !(l === "\\" && i === all.length - 1)).join("\n").replace(/\\$/, "");
 }
 
 // What stays around the text when a line is rewritten: list markers, quote
@@ -203,4 +266,4 @@ function nextPrefix(prefix) {
   return prefix.replace(/#{1,6}\s+$/, "").replace(/(\d+)([.)])/, (m, n, p) => String(Number(n) + 1) + p).replace(/\[[xX]\]/, "[ ]");
 }
 
-module.exports = { units, locate, place, hit, toHtml, toMd, clean, prefixOf, suffixOf, nextPrefix, escMd, inlineText };
+module.exports = { grid, units, locate, place, hit, toHtml, toMd, clean, prefixOf, suffixOf, nextPrefix, escMd, inlineText };

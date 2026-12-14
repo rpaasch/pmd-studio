@@ -25,6 +25,7 @@ const { Hyphenator, hyphenateFile, SHY } = require("../../pmd-tools/src/hyphenat
 const { collect } = require("../../pmd-tools/src/collect");
 const Look = require("./appearance");
 const PE = require("./page-edit");
+const TB = require("./table-ops");
 const { templates } = require("./templates");
 const TOC = require("./toc");
 const Problems = require("./problems");
@@ -269,6 +270,7 @@ function makeEditors() {
       doc: S.body,
       extensions: [baseExt(), markdown(), EditorView.contentAttributes.of({ "aria-label": "Tekst (Markdown)" }), EditorView.updateListener.of((u) => {
         if (u.docChanged) { S.body = u.state.doc.toString(); changed(); }
+        if (u.docChanged || u.selectionSet || u.focusChanged) showContext();
       })],
     }),
   });
@@ -300,6 +302,81 @@ function syncEditors() {
   quiet = false;
 }
 let quiet = false;
+
+// ---------------------------------------------------------------- help where the cursor is
+// One line under the text: what the cursor stands in, the buttons that fit
+// it, and an ⓘ with a short explanation.
+const CTX_TIPS = {
+  table: "Cellerne skilles med |. Linjen med --- under første række styrer justeringen: :-- venstre, --: højre. I en ::: table slår ^ en celle sammen med den over og < med den til venstre.",
+  column: "Beskriver en kolonne i tabellen nedenunder: name= giver den et navn til formler, type=number gør den til tal, decimals= og unit= styrer visningen, og is= er en formel, fx is=\"antal * pris\".",
+  heading: "Flere # giver et lavere niveau. {#navn} efter teksten giver et anker, som [tekst](#navn) kan linke til. Overskrifterne kommer med i indholdsfortegnelsen.",
+  list: "Ryk ind med to mellemrum for et underpunkt. 1. giver en nummereret liste, og - [ ] et punkt, der kan krydses af.",
+  quote: "> foran hver linje gør teksten til et citat.",
+  block: "Teksten indtil ::: hører til blokken og kan få sit eget udseende i CSS: navn { … }. note giver en boks, page et sideskift, og table en tabel med formler.",
+  image: "Billedet ligger inde i filen. Beskrivelsen læses op for den, der ikke kan se det, og kommer med i PDF'en. Tryk på billedet på siden for at skifte det.",
+  field: "Et felt, man kan udfylde i PDF'en. name= er navnet på svaret, når svarene samles under Formular.",
+  formula: "is= regner værdien ud, fx is=\"sum(above)\" eller is=\"antal * pris\". Indsæt › Genberegn formler opdaterer tallene.",
+  link: "[tekst](adresse) giver et link. Adressen kan være https://…, mailto:… eller #anker i dokumentet.",
+  text: "**fed**, *kursiv* og [link](https://…). En tom linje starter et nyt afsnit, og \\ sidst på linjen giver et linjeskift. Indsæt tilføjer billeder, tabeller og felter.",
+};
+let ctxOpen = false;
+function showContext() {
+  const box = $("#ctx");
+  if (!box || !bodyEd) return;
+  const st = bodyEd.state, pos = st.selection.main.head, line = st.doc.lineAt(pos);
+  const text = line.text, off = pos - line.from, idx = line.number - 1;
+  const lines = st.doc.toString().split("\n");
+  // The block the line is in, from the ::: fences above.
+  let block = null;
+  { const stack = [];
+    for (let i = 0; i < idx; i++) {
+      const m = lines[i].match(/^\s*(:{3,})\s*([A-Za-zÆØÅæøå][\w-]*)?/);
+      if (!m) continue;
+      if (m[2]) stack.push({ fence: m[1].length, name: m[2] });
+      else if (stack.length) stack.pop();
+    }
+    block = stack.length ? stack[stack.length - 1].name : null; }
+  let what = "", tip = "text", buttons = [];
+  const t = TB.find(lines, idx);
+  const head = text.match(/^(#{1,6})\s/);
+  const open = text.match(/^\s*:{3,}\s*([A-Za-zÆØÅæøå][\w-]*)/);
+  if (t) {
+    const rows = t.end - t.delim, row = idx < t.delim ? 0 : idx === t.delim ? null : idx - t.delim;
+    const col = Math.min(TB.columnAt(text, off), t.cols - 1);
+    what = row === null ? "Tabel · justeringslinjen" : row === 0 ? `Tabel · overskriftsrækken, kolonne ${col + 1} af ${t.cols}` : `Tabel · række ${row} af ${rows}, kolonne ${col + 1} af ${t.cols}`;
+    tip = /\bis=/.test(text) ? "formula" : "table";
+    const op = (name, label, icon) => h("button", { type: "button", class: "ctx-b", title: label, "aria-label": label, onclick: () => mdTableOp(name, idx, col) }, svgIcon(TICONS[icon], "pe-ic"));
+    buttons = [op("rowBelow", "Ny række under", "rowBelow"), op("colRight", "Ny kolonne til højre", "colRight"), op("rowDel", "Slet rækken", "rowDel"), op("colDel", "Slet kolonnen", "colDel")];
+  } else if (/^\s*::\s+column\b/.test(text)) { what = "Kolonne i tabellen"; tip = /\bis=/.test(text) ? "formula" : "column"; }
+  else if (head) { what = `Overskrift, niveau ${head[1].length}`; tip = "heading"; }
+  else if (open) { what = `Blok «${open[1]}»`; tip = "block"; }
+  else if (/!\[[^\]]*\]\(asset:/.test(text)) { what = "Billede"; tip = "image"; }
+  else if (/:(field|check|choice)\{/.test(text)) { what = "Formularfelt"; tip = "field"; }
+  else if (/^\s*([-*+]|\d+[.)])\s/.test(text)) { what = /^\s*\d/.test(text) ? "Nummereret liste" : "Punktopstilling"; tip = "list"; }
+  else if (/^\s*>/.test(text)) { what = "Citat"; tip = "quote"; }
+  else if (/\[[^\]]*\]\([^)]*$|\[[^\]]*\]\([^)]*\)/.test(text)) { what = text.trim() ? "Afsnit med link" : ""; tip = "link"; }
+  else what = text.trim() ? "Afsnit" : "Tom linje";
+  if (block && !open) what += ` · i blokken «${block}»`;
+  const info = h("button", { type: "button", class: "ctx-i" + (ctxOpen ? " on" : ""), "aria-expanded": String(ctxOpen), title: "Hjælp til det, markøren står i", "aria-label": "Hjælp",
+    onclick: () => { ctxOpen = !ctxOpen; showContext(); } }, "?");
+  box.replaceChildren(h("div", { class: "ctx-row" }, h("span", { class: "ctx-what" }, what), ...buttons, info),
+    ctxOpen ? h("p", { class: "ctx-tip" }, CTX_TIPS[tip]) : "");
+}
+function mdTableOp(name, idx, col) {
+  const L = S.body.split("\n");
+  const target = TABLE_OPS[name](L, { bs: idx, col, cols: 0 });
+  const text = L.join("\n");
+  const doc = bodyEd.state.doc;
+  let anchor;
+  if (target) {
+    const ln = L[target.line] || "";
+    let n = -1, at = ln.length;
+    for (let i = 0; i < ln.length; i++) { if (ln[i] === "\\") { i++; continue; } if (ln[i] === "|" && ++n === target.col) { at = i + 2; break; } }
+    anchor = L.slice(0, target.line).join("\n").length + (target.line ? 1 : 0) + Math.min(at, ln.length);
+  } else anchor = Math.min(text.length, L.slice(0, Math.min(idx, L.length - 1)).join("\n").length + (idx ? 1 : 0));
+  bodyEd.dispatch({ changes: { from: 0, to: doc.length, insert: text }, selection: { anchor }, scrollIntoView: true });
+  bodyEd.focus();
+}
 
 // ---------------------------------------------------------------- preview
 let lastValid = null;
@@ -787,15 +864,20 @@ function peOpen(u, pageEl, opts = {}) {
   const b = (u && u.boxes.find((x) => x.page === pi)) || (u && u.boxes[0]) || opts.at;
   const look = lookSettings();
   const marginPt = (Number(look.margin) || 20) * 72 / 25.4;
-  const left = Math.max(4, Math.min(b.x0, marginPt) * s - 8);
-  const width = Math.min(pageEl.clientWidth - left - 4, (info.width - marginPt) * s - left + 8);
+  const cell = u && u.type === "cell";
+  let left = Math.max(4, Math.min(b.x0, marginPt) * s - 8);
+  let width = Math.min(pageEl.clientWidth - left - 4, (info.width - marginPt) * s - left + 8);
+  if (cell) {
+    left = Math.max(4, b.x0 * s - 7);
+    width = Math.min(pageEl.clientWidth - left - 4, Math.max((b.x1 - b.x0) * s + 16, 130));
+  }
   const lines = S.body.split("\n");
   const raw = opts.raw || (u && u.kind === "raw");
   const el = h("div", { class: "pe-box" + (raw ? " raw" : ""), style: `left:${left}px;top:${Math.max(2, b.y0 * s - 6)}px;width:${width}px` });
   const fontPx = (b.size || Number(look.fontSize) || 11) * s;
   let field, before;
   if (raw) {
-    const src = u ? lines.slice(u.bs, u.be + 1).join("\n") : "";
+    const src = cell ? TB.split(lines[u.bs]).cells[u.col] || "" : u ? lines.slice(u.bs, u.be + 1).join("\n") : "";
     field = h("textarea", { class: "pe-raw", spellcheck: "false", "aria-label": "Markdown for dette afsnit" });
     field.value = src;
     before = src;
@@ -804,7 +886,7 @@ function peOpen(u, pageEl, opts = {}) {
     requestAnimationFrame(fit);
   } else {
     field = h("div", { class: "pe-text" + (u && u.type === "heading" ? " heading" : ""), contenteditable: "true", role: "textbox", "aria-multiline": "false",
-      "aria-label": u ? (u.type === "heading" ? "Overskrift" : "Afsnit") : "Nyt afsnit",
+      "aria-label": u ? (u.type === "heading" ? "Overskrift" : cell ? `Celle, række ${u.row + 1}, kolonne ${u.col + 1}` : "Afsnit") : "Nyt afsnit",
       style: `font-family:${u && u.type === "heading" && look.headingFont !== "same" ? (look.headingFont === "sans" ? '"PMD Sans", sans-serif' : '"PMD Serif", serif') : peFamily()};font-size:${fontPx}px;line-height:${u && u.type === "heading" ? 1.25 : Number(look.lineHeight) || 1.45}` });
     field.innerHTML = opts.html != null ? opts.html : u ? PE.toHtml(u.content) : "";
     before = opts.html != null ? null : field.innerHTML;
@@ -825,7 +907,14 @@ function peOpen(u, pageEl, opts = {}) {
       else document.execCommand("createLink", false, url);
       field.focus();
     }),
-    u && !raw ? btn("Markdown", "Vis afsnittet som Markdown", () => { const uu = u; peClose(true); requestAnimationFrame(() => { const m = peMap(); const again = m && m.find((x) => x.bs === uu.bs); peOpen(again || uu, pageEl.isConnected ? pageEl : document.querySelector(`.pmdv-page[data-index="${pi}"]`), { raw: true }); }); }, "pe-md") : null,
+    cell ? h("span", { class: "pe-group", role: "group", "aria-label": "Tabel" },
+      btn(svgIcon(TICONS.rowAbove, "pe-ic"), "Ny række over", () => tableOp("rowAbove")),
+      btn(svgIcon(TICONS.rowBelow, "pe-ic"), "Ny række under", () => tableOp("rowBelow")),
+      btn(svgIcon(TICONS.colLeft, "pe-ic"), "Ny kolonne til venstre", () => tableOp("colLeft")),
+      btn(svgIcon(TICONS.colRight, "pe-ic"), "Ny kolonne til højre", () => tableOp("colRight")),
+      btn(svgIcon(TICONS.rowDel, "pe-ic"), "Slet rækken", () => tableOp("rowDel")),
+      btn(svgIcon(TICONS.colDel, "pe-ic"), "Slet kolonnen", () => tableOp("colDel"))) : null,
+    u && !raw && !cell ? btn("Markdown", "Vis afsnittet som Markdown", () => { const uu = u; peClose(true); requestAnimationFrame(() => { const m = peMap(); const again = m && m.find((x) => x.bs === uu.bs); peOpen(again || uu, pageEl.isConnected ? pageEl : document.querySelector(`.pmdv-page[data-index="${pi}"]`), { raw: true }); }); }, "pe-md") : null,
     h("span", { class: "pe-sp" }),
     btn("Annuller", "Annuller (Esc)", () => peClose(false), "pe-cancel"),
     btn("Færdig", "Færdig (⌘Enter)", () => peClose(true), "pe-ok primary"));
@@ -835,6 +924,18 @@ function peOpen(u, pageEl, opts = {}) {
     el,
     commit() {
       el.remove();
+      if (cell) {
+        const text = raw ? field.value.replace(/\s*\n\s*/g, " ").trim() : PE.clean(PE.toMd(field)).replace(/\\\n/g, " ").replace(/^\\(?=[-+#>%|]|\d+[.)])/, "");
+        const changedText = raw ? field.value !== before : field.innerHTML !== before;
+        if (!changedText && !box.op) return;
+        let target = null;
+        peWrite((L) => {
+          if (changedText) TB.setCell(L, u.bs, u.col, text, u.cols);
+          if (box.op) target = TABLE_OPS[box.op](L, u);
+        });
+        if (target) requestAnimationFrame(() => peOpenCell(target.line, target.col));
+        return;
+      }
       if (raw) {
         if (field.value === before) return;
         const repl = field.value.replace(/\r/g, "");
@@ -845,7 +946,11 @@ function peOpen(u, pageEl, opts = {}) {
         return;
       }
       if (before !== null && field.innerHTML === before) return;
-      const md = PE.clean(PE.toMd(field));
+      let md = PE.clean(PE.toMd(field));
+      if (u && u.type === "heading") md = md.replace(/\\\n/g, " ");
+      // Lines after a line break keep the quote marks, or the list item's indent.
+      const cont = (pre) => pre.replace(/#{1,6}\s+$/, "").replace(/(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, (m) => " ".repeat(m.length));
+      const withPre = (pre, md, suf = "") => md.split("\n").map((l, i) => (i ? cont(pre) : pre) + l).join("\n").concat(suf).split("\n");
       peWrite((L) => {
         if (u) {
           const pre = PE.prefixOf(L[u.bs]);
@@ -853,18 +958,37 @@ function peOpen(u, pageEl, opts = {}) {
           if (!md) {
             L.splice(u.bs, u.be - u.bs + 1);
             if (u.bs > 0 && !(L[u.bs - 1] || "").trim() && !(L[u.bs] || "").trim()) L.splice(u.bs, 1);
-          } else L.splice(u.bs, u.be - u.bs + 1, pre + md + suf);
+          } else L.splice(u.bs, u.be - u.bs + 1, ...withPre(pre, md, suf));
         } else if (md) {
           const at = opts.insertAt ?? L.length;
           const pre = opts.prefix || "";
-          if (pre) L.splice(at, 0, pre + md);
-          else L.splice(at, 0, ...(at > 0 && (L[at - 1] || "").trim() ? [""] : []), md, ...((L[at] || "").trim() ? [""] : []));
+          if (pre) L.splice(at, 0, ...withPre(pre, md));
+          else L.splice(at, 0, ...(at > 0 && (L[at - 1] || "").trim() ? [""] : []), ...md.split("\n"), ...((L[at] || "").trim() ? [""] : []));
         }
       });
     },
   };
   peBox = box;
+  function tableOp(op) { box.op = op; peClose(true); }
   field.addEventListener("keydown", (e) => {
+    if (cell && e.key === "Tab") {
+      // To the next cell, or the one before.
+      e.preventDefault();
+      const m = peMap() || [];
+      const cells = m.filter((x) => x.type === "cell" && x.table === u.table);
+      const i = cells.findIndex((x) => x.bs === u.bs && x.col === u.col);
+      const next = cells[i + (e.shiftKey ? -1 : 1)];
+      peClose(true);
+      if (next) requestAnimationFrame(() => peOpenCell(next.bs, next.col));
+      return;
+    }
+    if (cell && e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) { e.preventDefault(); peClose(true); return; }
+    if (!raw && e.key === "Enter" && e.shiftKey) {
+      e.preventDefault();
+      if (cell || (u && u.type === "heading")) return;
+      document.execCommand("insertLineBreak");
+      return;
+    }
     if (e.key === "Escape") { e.preventDefault(); peClose(false); }
     else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); peClose(true); }
     else if (!raw && e.key === "Enter" && !e.shiftKey) {
@@ -887,14 +1011,18 @@ function peOpen(u, pageEl, opts = {}) {
       const startLine = u ? u.bs : null;
       peClose(true);
       // The line of this unit after the write: one line, or none if emptied.
-      const at = u ? startLine + (removedAll ? 0 : 1) : S.body.split("\n").length;
+      const written = removedAll ? 0 : u && u.type === "heading" ? 1 : PE.clean(PE.toMd(field)).split("\n").length;
+      const at = u ? startLine + written : S.body.split("\n").length;
       requestAnimationFrame(() => {
         const pg = document.querySelector(`.pmdv-page[data-index="${pi}"]`) || pageEl;
         peOpen(null, pg, { html: rest, insertAt: at, prefix: listPre, at: { page: pi, x0: b.x0, y0: y + 2, x1: b.x1, y1: y + 14, size: u && u.type !== "heading" ? b.size : Number(look.fontSize) || 11 } });
       });
     }
   });
+  // A press on the editor's own buttons may take the focus for a moment.
+  el.addEventListener("pointerdown", () => { box.pressing = true; setTimeout(() => { box.pressing = false; }, 600); }, true);
   el.addEventListener("focusout", () => setTimeout(() => {
+    if (box.pressing) return;
     if (peBox === box && !box.busy && !el.contains(document.activeElement)) peClose(true);
   }, 0));
   if (!raw) field.addEventListener("paste", (e) => {
@@ -913,6 +1041,112 @@ function peOpen(u, pageEl, opts = {}) {
     const ln = Math.min(bodyEd.state.doc.lines, u.bs + 1);
     bodyEd.dispatch({ selection: { anchor: bodyEd.state.doc.line(ln).from }, scrollIntoView: true });
   }
+}
+
+// Pictures on the pages are in the same order as in the text.
+function imageTargets() {
+  const out = [];
+  const walk = (n) => {
+    if (Array.isArray(n)) return n.forEach(walk);
+    if (!n || typeof n !== "object") return;
+    if (n.type === "image") out.push({ target: n.target || "", alt: n.alt || "" });
+    for (const [k, v] of Object.entries(n)) if (v && typeof v === "object") walk(v);
+  };
+  walk(pmdView.json().body);
+  return out;
+}
+function peImage(imgEl, pageEl) {
+  peClose(true);
+  const all = [...document.querySelectorAll("#pages svg image")];
+  const k = all.indexOf(imgEl);
+  const targets = imageTargets();
+  const t = targets[k];
+  if (!t || !t.target.startsWith("asset:")) { toast("Billedet kan ikke findes i teksten."); return; }
+  const id = t.target.slice(6);
+  const pr = pageEl.getBoundingClientRect(), ir = imgEl.getBoundingClientRect();
+  const el = h("div", { class: "pe-box pe-img", style: `left:${ir.left - pr.left - 4}px;top:${ir.top - pr.top - 4}px;width:${ir.width + 8}px;height:${ir.height + 8}px` });
+  const close = () => { el.remove(); if (peBox === box) peBox = null; };
+  const btn = (label, fn, cls = "") => h("button", { type: "button", class: "pe-btn " + cls, onclick: fn }, label);
+  const bar = h("div", { class: "pe-bar" },
+    btn("Skift billede…", async () => {
+      close();
+      const [f] = await pickFiles({ accept: "image/png,image/jpeg,image/svg+xml", multiple: false });
+      if (!f) return;
+      const data = await readImage(f);
+      if (!data) return;
+      const a = S.assets.find((x) => x.id === id);
+      if (!a) return;
+      Object.assign(a, data);
+      changed(); clearTimeout(refreshTimer); render();
+      toast("Billedet er skiftet. Alle steder, der bruger det, viser det nye.");
+    }),
+    btn("Beskrivelse…", async () => {
+      close();
+      const alt = await altDialog(id, t.alt, "");
+      if (alt === null) return;
+      peWrite((L) => {
+        const want = `](asset:${id})`;
+        let n = 0;
+        // The k-th use of this picture in the text.
+        const nth = all.slice(0, k).filter((im, j) => targets[j] && targets[j].target === t.target).length;
+        for (let i = 0; i < L.length; i++) {
+          L[i] = L[i].replace(/!\[((?:\\.|[^\]\\])*)\]\(asset:([a-z0-9][a-z0-9._-]*)\)/g, (m, a, x) => (x === id && n++ === nth ? `![${escAlt(alt)}](asset:${id})` : m));
+        }
+      });
+    }),
+    btn("Fjern", () => {
+      close();
+      peWrite((L) => {
+        let n = 0;
+        const nth = all.slice(0, k).filter((im, j) => targets[j] && targets[j].target === t.target).length;
+        for (let i = 0; i < L.length; i++) {
+          L[i] = L[i].replace(/!\[((?:\\.|[^\]\\])*)\]\(asset:([a-z0-9][a-z0-9._-]*)\)/g, (m, a, x) => (x === id && n++ === nth ? "" : m));
+        }
+      });
+    }),
+    h("span", { class: "pe-sp" }),
+    btn("Luk", close, "primary"));
+  el.append(bar);
+  const box = { el, commit: () => el.remove() };
+  peBox = box;
+  pageEl.append(el);
+  bar.querySelector("button").focus();
+  el.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+}
+
+// The table buttons of the cell editor. Each changes the lines and returns
+// the cell to open next ({line, col}, 0-based body line) or null.
+const TICONS = {
+  rowAbove: '<rect x="4" y="11" width="16" height="9" rx="1"/><path d="M4 15.5h16M12 3v6M9 6h6"/>',
+  rowBelow: '<rect x="4" y="4" width="16" height="9" rx="1"/><path d="M4 8.5h16M12 15v6M9 18h6"/>',
+  colLeft: '<rect x="11" y="4" width="9" height="16" rx="1"/><path d="M15.5 4v16M3 12h6M6 9v6"/>',
+  colRight: '<rect x="4" y="4" width="9" height="16" rx="1"/><path d="M8.5 4v16M15 12h6M18 9v6"/>',
+  rowDel: '<rect x="4" y="4" width="16" height="9" rx="1"/><path d="M4 8.5h16M9.5 16.5l5 5M14.5 16.5l-5 5"/>',
+  colDel: '<rect x="4" y="4" width="9" height="16" rx="1"/><path d="M8.5 4v16M15.5 9.5l5 5M20.5 9.5l-5 5"/>',
+};
+const TABLE_OPS = {
+  rowAbove(L, u) { const t = TB.find(L, u.bs); if (!t) return null; return { line: TB.addRow(L, t, u.bs, false), col: u.col }; },
+  rowBelow(L, u) { const t = TB.find(L, u.bs); if (!t) return null; return { line: TB.addRow(L, t, u.bs, true), col: u.col }; },
+  colLeft(L, u) { const t = TB.find(L, u.bs); if (!t) return null; TB.addColumn(L, t, u.col, false); return { line: u.bs + (t.columns.length ? 1 : 0), col: u.col }; },
+  colRight(L, u) { const t = TB.find(L, u.bs); if (!t) return null; TB.addColumn(L, t, u.col, true); return { line: u.bs + (t.columns.length ? 1 : 0), col: u.col + 1 }; },
+  rowDel(L, u) {
+    const t = TB.find(L, u.bs); if (!t) return null;
+    if (!TB.removeRow(L, t, u.bs)) { toast("Overskriftsrækken kan ikke slettes. Slet hele tabellen i Markdown."); return null; }
+    return null;
+  },
+  colDel(L, u) {
+    const t = TB.find(L, u.bs); if (!t) return null;
+    if (!TB.removeColumn(L, t, u.col)) { toast("Tabellen skal have mindst én kolonne."); return null; }
+    return null;
+  },
+};
+/** Opens the cell editor on body line `line`, column `col`, after a new layout. */
+function peOpenCell(line, col) {
+  const m = peMap();
+  const u = m && m.find((x) => x.type === "cell" && x.bs === line && x.col === col);
+  if (!u || !u.boxes.length) return;
+  const pg = document.querySelector(`#pages .pmdv-page[data-index="${u.boxes[0].page}"]`);
+  if (pg) { peOpen(u, pg); pg.scrollIntoView({ block: "nearest" }); }
 }
 
 function peInit() {
@@ -947,8 +1181,21 @@ function peInit() {
     if (!list) return false;
     const r = pageEl.getBoundingClientRect(), s = r.width / peRendered.info.width;
     const pi = Number(pageEl.dataset.index), x = (e.clientX - r.left) / s, y = (e.clientY - r.top) / s;
+    // A picture: change it, its description, or remove it.
+    const img = [...pageEl.querySelectorAll("svg image")].find((im) => {
+      const b = im.getBoundingClientRect();
+      return e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom;
+    });
+    if (img) { peImage(img, pageEl); return true; }
     const i = PE.hit(list, pi, x, y);
     if (i !== null) { peOpen(list[i], pageEl); return true; }
+    // In the top or bottom margin: the running header and footer, set in Tilpas.
+    const mPt = (Number(lookSettings().margin) || 20) * 72 / 25.4;
+    if (y < mPt * 0.9 || y > peRendered.info.height - mPt * 0.9) {
+      toast("Sidehoved, sidefod og sidetal vælges under Tilpas.");
+      openCustom();
+      return true;
+    }
     // Under the last text: write more.
     const last = list[list.length - 1];
     const lb = last && last.boxes[last.boxes.length - 1];
@@ -1000,6 +1247,7 @@ function fillFromTemplate(t) {
   S.body = t.body;
   S.style = Look.apply(t.css || "", t.settings, S.meta);
   S.form = (t.form || []).map((m) => [...m]);
+  S.assets = (t.assets || []).map((a) => ({ ...a, lines: [...a.lines] }));
   S.name = t.file;
   S.hyphenate = true;
   fixFonts();
@@ -1212,23 +1460,29 @@ function uniqueId(base) {
   while (hasAsset(out)) out = id + "-" + k++;
   return out;
 }
-async function insertImage() {
-  const files = await pickFiles({ accept: "image/png,image/jpeg,image/svg+xml", multiple: false });
-  const f = files[0];
-  if (!f) return;
+/** A picture file as asset data: {type, encoding, lines}, or null. */
+async function readImage(f) {
   const type = f.type || (/\.svg$/i.test(f.name) ? "image/svg+xml" : "");
-  if (!["image/png", "image/jpeg", "image/svg+xml"].includes(type)) return toast("PMD kan kun indlejre PNG, JPEG og SVG.");
-  const id = uniqueId(f.name.replace(/\.[^.]+$/, ""));
+  if (!["image/png", "image/jpeg", "image/svg+xml"].includes(type)) { toast("PMD kan kun indlejre PNG, JPEG og SVG."); return null; }
   const bytes = new Uint8Array(await f.arrayBuffer());
-  let enc = "base64", lines = [];
+  let encoding = "base64", lines = [];
   const text = type === "image/svg+xml" ? new TextDecoder().decode(bytes) : null;
   if (text && !text.split("\n").some((l) => l.startsWith("%PMD:"))) {
-    enc = "utf8"; lines = text.replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
+    encoding = "utf8"; lines = text.replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
   } else {
     let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     const b64 = btoa(bin); for (let i = 0; i < b64.length; i += 76) lines.push(b64.slice(i, i + 76));
   }
-  S.assets.push({ id, type, encoding: enc, lines });
+  return { type, encoding, lines };
+}
+async function insertImage() {
+  const files = await pickFiles({ accept: "image/png,image/jpeg,image/svg+xml", multiple: false });
+  const f = files[0];
+  if (!f) return;
+  const data = await readImage(f);
+  if (!data) return;
+  const id = uniqueId(f.name.replace(/\.[^.]+$/, ""));
+  S.assets.push({ id, ...data });
   const sel = bodyEd.state.selection.main;
   const line = bodyEd.state.doc.lineAt(sel.from);
   const alt = await altDialog(id, "", contextAround(line.number));
@@ -1593,7 +1847,10 @@ function help() {
         row("Indsæt", "Billeder, tabeller, bokse, sideskift, indholdsfortegnelse og formularfelter"),
         row("PDF / Word", "Gem en kopi som PDF eller Word-dokument"),
         row("Tilpas", "Visning (Markdown, begge eller sider), papir, margener, skrift, farver, sidetal, sidehoved og sidefod"),
-        row("Klik på en side", "Ret teksten direkte på siden. Tabeller og felter åbnes som Markdown"),
+        row("Klik på en side", "Ret teksten direkte på siden. Skift+Enter giver et linjeskift"),
+        row("Klik i en tabel", "Ret cellen. Knapperne laver nye rækker og kolonner, og Tab går til næste celle"),
+        row("Klik på et billede", "Skift billedet, ret beskrivelsen eller fjern det"),
+        row("?", "Under teksten: hjælp til det, markøren står i"),
         row("Info", "Titel, forfatter, dato, sprog og dansk orddeling"),
         row("Formular", "Felter, svar og opsamling af svar fra mange filer til CSV")),
       h("h2", {}, "Genveje"),
@@ -1760,6 +2017,7 @@ async function start() {
   hyph = new Hyphenator(A.patterns);
 
   makeEditors();
+  showContext();
   initialView();
   uiFonts();
   view = PMDViewer.mount($("#pages"), pmdView, "%PMD-0.1\n%PMD:meta\ntitle: x\n%PMD:body\n%PMD:end\n", {
