@@ -1572,7 +1572,10 @@ let live = null, liveKeys = null, liveApplying = false, liveBound = false, liveT
 function liveMe() {
   let name = null, color = null;
   try { name = localStorage.getItem("pmd.liveName"); color = localStorage.getItem("pmd.liveColor"); } catch {}
-  if (!name) { name = randomName(); try { localStorage.setItem("pmd.liveName", name); } catch {} }
+  if (!name || localStorage.getItem("pmd.liveNameV") !== "3") {
+    name = randomName();
+    try { localStorage.setItem("pmd.liveName", name); localStorage.setItem("pmd.liveNameV", "3"); } catch {}
+  }
   if (!color) { color = randomColor(); try { localStorage.setItem("pmd.liveColor", color); } catch {} }
   return { name, color };
 }
@@ -1733,13 +1736,13 @@ async function liveDialog() {
         try { await navigator.clipboard.writeText(value); e.target.textContent = "Kopieret"; } catch { input.select(); document.execCommand("copy"); e.target.textContent = "Kopieret"; }
       } }, "Kopiér"));
   };
-  const name = h("input", { value: me.name, "aria-label": "Dit navn", maxlength: 30 });
+  const name = h("input", { value: me.name, "aria-label": "Dit navn", maxlength: 40 });
   const dot = h("button", { type: "button", class: "live-color", style: `background:${me.color}`, title: "Ny farve", onclick: () => {
     const c = randomColor(); dot.style.background = c; try { localStorage.setItem("pmd.liveColor", c); } catch {} live && live.setName(null, c); livePeople();
   } });
   const saveName = () => {
-    const v = name.value.trim().replace(/\s+/g, "").slice(0, 30) || randomName();
-    try { localStorage.setItem("pmd.liveName", v); } catch {}
+    const v = name.value.trim().replace(/\s+/g, "").slice(0, 40) || randomName();
+    try { localStorage.setItem("pmd.liveName", v); localStorage.setItem("pmd.liveNameV", "3"); } catch {}
     if (live) live.setName(v);
     livePeople();
   };

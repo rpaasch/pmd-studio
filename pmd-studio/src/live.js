@@ -18,10 +18,16 @@ import { Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwareness
 export const SERVER = "wss://pmd-studio-live.78fvr47qyz.workers.dev/room/";
 export const WEB = "https://rpaasch.github.io/pmd-studio/";
 
-const ADJ = ["Skør", "Modig", "Glad", "Kvik", "Vild", "Rolig", "Sjov", "Klog", "Lun", "Flink", "Frisk", "Raket", "Lyn", "Stjerne", "Sol", "Storm", "Tåge", "Kæk", "Snu", "Munter"];
-const DYR = ["Ugle", "Mus", "Snegl", "Odder", "Ræv", "Pindsvin", "Måge", "Egern", "Hare", "Grævling", "Sæl", "Krage", "Bæver", "Elg", "Frø", "Panda", "Lama", "Hval", "Myre", "Spurv"];
+const ADJ = ["Skør", "Modig", "Glad", "Kvik", "Vild", "Rolig", "Sjov", "Klog", "Lun", "Flink", "Frisk", "Raket", "Lyn", "Stjerne", "Sol", "Storm", "Tåge", "Kæk", "Snu", "Munter",
+  "Fjollet", "Mystisk", "Venlig", "Travl", "Nysgerrig", "Elegant", "Lille", "Stor", "Sød", "Tapper"];
+const GØR = ["Dansende", "Syngende", "Flyvende", "Hoppende", "Snorkende", "Fløjtende", "Grinende", "Gyngende", "Svævende", "Løbende",
+  "Nynnende", "Vinkende", "Smilende", "Blinkende", "Rullende", "Brummende", "Tænkende", "Drømmende", "Sejlende", "Jonglerende"];
+const DYR = ["Ugle", "Mus", "Snegl", "Odder", "Ræv", "Pindsvin", "Måge", "Egern", "Hare", "Grævling", "Sæl", "Krage", "Bæver", "Elg", "Frø", "Panda", "Lama", "Hval", "Myre", "Spurv",
+  "Pingvin", "Flamingo", "Blæksprutte", "Søhest", "Dovendyr", "Vaskebjørn", "Gedde", "Rensdyr", "Mariehøne", "Humlebi"];
 const COLORS = ["#e5484d", "#f76b15", "#ffb224", "#30a46c", "#12a594", "#0090ff", "#3e63dd", "#8e4ec6", "#d6409f", "#978365"];
-export const randomName = () => ADJ[(Math.random() * ADJ.length) | 0] + DYR[(Math.random() * DYR.length) | 0];
+// Three words: KvikDansendeOdder, TågeSnorkendePingvin … (30 × 20 × 30 = 18.000 names).
+const pick = (list) => list[(Math.random() * list.length) | 0];
+export const randomName = () => pick(ADJ) + pick(GØR) + pick(DYR);
 export const randomColor = () => COLORS[(Math.random() * COLORS.length) | 0];
 
 const enc = new TextEncoder(), dec = new TextDecoder();
